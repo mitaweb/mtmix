@@ -31,8 +31,15 @@ import { visibleInputs } from '../store/tabs'
 
 function AddMenu() {
   const [open, setOpen] = useState(false)
+  // Chiều cao tối đa = khoảng trống phía trên nút, để menu (mở lên trên) không tràn khỏi mép cửa sổ.
+  const [maxH, setMaxH] = useState(520)
   const addInputOfKind = useStore((s) => s.addInputOfKind)
   const ref = useRef<HTMLDivElement>(null)
+
+  const toggle = (): void => {
+    if (!open && ref.current) setMaxH(Math.max(160, Math.floor(ref.current.getBoundingClientRect().top) - 12))
+    setOpen((o) => !o)
+  }
 
   useEffect(() => {
     if (!open) return
@@ -57,14 +64,19 @@ function AddMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         title="Thêm input mới"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
       >
         <Plus size={14} /> Thêm input <ChevronDown size={12} />
       </button>
       {open && (
-        <div role="menu" aria-label="Loại input" className="absolute bottom-full left-0 z-30 mb-1 max-h-[min(70vh,520px)] w-56 overflow-y-auto rounded-md border border-line bg-panel p-1 shadow-xl">
+        <div
+          role="menu"
+          aria-label="Loại input"
+          style={{ maxHeight: maxH }}
+          className="absolute bottom-full left-0 z-30 mb-1 w-[min(600px,calc(100vw-32px))] columns-3 gap-1 overflow-y-auto rounded-md border border-line bg-panel p-1 shadow-xl"
+        >
           {ADD_SECTIONS.map((section) => (
-            <div key={section.title} role="group" aria-label={section.title} className="py-0.5">
+            <div key={section.title} role="group" aria-label={section.title} className="break-inside-avoid py-0.5">
               <div className="px-2 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-mute">{section.title}</div>
               {section.items.map(({ key, kind, template, label, Icon }) => (
                 <button
