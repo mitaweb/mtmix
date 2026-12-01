@@ -72,11 +72,15 @@ export class BrowserHost {
       width: cfg.width,
       height: cfg.height,
       useContentSize: true,
+      // Windows tự thu cửa sổ về vừa màn hình (VD 1440×912 ở màn 2880×1920 @200%) → trang bị hẹp, có viền đen.
+      enableLargerThanScreen: true,
       frame: false,
       transparent: cfg.transparent,
       backgroundColor: cfg.transparent ? '#00000000' : '#ffffffff',
       webPreferences: { ...SANDBOX_PREFS, offscreen: true, partition }
     })
+    // Ép lại kích thước sau khi tạo (Windows đã kẹp lúc tạo cửa sổ).
+    win.setContentSize(cfg.width, cfg.height)
     const wc = win.webContents
     lockDown(wc.session)
     lockDownContents(wc)
