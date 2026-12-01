@@ -139,6 +139,8 @@ export const REMOTE_IPC = {
   browserStop: 'remote:browser:stop',
   browserReload: 'remote:browser:reload',
   browserInteract: 'remote:browser:interact',
+  /** renderer -> main: báo input sắp gọi getDisplayMedia để lấy âm thanh trang (xem main/sources/browserAudio.ts). */
+  browserAudioArm: 'remote:browser:audio-arm',
   /** main -> renderer: kèm MessagePort (e.ports[0]) để nhận khung hình. */
   browserPort: 'remote:browser:port',
   pptPick: 'remote:ppt:pick',
@@ -165,6 +167,8 @@ export interface RemoteInputsApi {
     reload(id: string): Promise<void>
     /** Mở cùng trang trong cửa sổ thường để thao tác (đăng nhập, bấm nút…). */
     interact(id: string): Promise<void>
+    /** Cho phép đúng một lời gọi getDisplayMedia kế tiếp nhận âm thanh của trang này. */
+    armAudio?(id: string): Promise<StartResult>
   }
   powerpoint: {
     pick(): Promise<string | null>
@@ -172,7 +176,7 @@ export interface RemoteInputsApi {
   }
 }
 
-export const DEFAULT_AUDIO: InputAudio = { gainDb: 0, muted: false, followVideo: true }
+export const DEFAULT_AUDIO: InputAudio = { gainDb: 0, muted: false, followVideo: false }
 
 export function defaultStreamInput(id: string, name = 'Luồng mạng'): StreamInput {
   return {
@@ -198,7 +202,7 @@ export function defaultBrowserInput(id: string, name = 'Trình duyệt web'): Br
     id,
     name,
     kind: 'browser',
-    audio: { gainDb: 0, muted: true, followVideo: false },
+    audio: { ...DEFAULT_AUDIO },
     url: 'https://example.com',
     width: 1920,
     height: 1080,
@@ -209,7 +213,7 @@ export function defaultBrowserInput(id: string, name = 'Trình duyệt web'): Br
 }
 
 export function defaultPowerPointInput(id: string, name = 'PowerPoint'): PowerPointInput {
-  return { id, name, kind: 'powerpoint', audio: { gainDb: 0, muted: true, followVideo: false }, path: '', slide: 0, fadeMs: 400 }
+  return { id, name, kind: 'powerpoint', audio: { gainDb: 0, muted: false, followVideo: false }, path: '', slide: 0, fadeMs: 400 }
 }
 
 export function defaultRemoteInput(kind: RemoteInputKind, id: string): RemoteInputConfig {
@@ -318,7 +322,8 @@ export function createRemoteInputsApi(
       update: (c) => ipc.invoke(REMOTE_IPC.browserUpdate, c),
       stop: (id) => ipc.invoke(REMOTE_IPC.browserStop, id),
       reload: (id) => ipc.invoke(REMOTE_IPC.browserReload, id),
-      interact: (id) => ipc.invoke(REMOTE_IPC.browserInteract, id)
+      interact: (id) => ipc.invoke(REMOTE_IPC.browserInteract, id),
+      armAudio: (id) => ipc.invoke(REMOTE_IPC.browserAudioArm, id)
     },
     powerpoint: {
       pick: () => ipc.invoke(REMOTE_IPC.pptPick),

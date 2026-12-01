@@ -34,6 +34,7 @@ export function registerRemoteInputIpc(deps: RemoteInputDeps): () => Promise<voi
   ipcMain.handle(REMOTE_IPC.browserStop, (_e, id: string) => browsers.stop(String(id)))
   ipcMain.handle(REMOTE_IPC.browserReload, (_e, id: string) => browsers.reload(String(id)))
   ipcMain.handle(REMOTE_IPC.browserInteract, (_e, id: string) => browsers.interact(String(id)))
+  ipcMain.handle(REMOTE_IPC.browserAudioArm, (e, id: string) => browsers.armAudio(String(id), e.sender))
 
   ipcMain.handle(REMOTE_IPC.pptPick, async (): Promise<string | null> => {
     const win = deps.getWindow()

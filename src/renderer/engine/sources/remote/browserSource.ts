@@ -2,16 +2,30 @@ import type { InputConfig } from '@shared/types'
 import { BROWSER_PORT_MESSAGE, type BrowserFrameMsg, type BrowserInput, type BrowserPortMsg, type BrowserStatusMsg } from '@shared/remoteInputs'
 import { drawMessage, fitContain } from '../draw'
 import type { InputSource, Rect, SourceStatus } from '../types'
+import { acquireBrowserAudio, MAX_AUDIO_ATTEMPTS, retryDelayMs } from './audioCapture'
 import { bgraToRgbaInPlace } from './bgra'
 import { browserSurfaceKey } from './configKeys'
 import { NO_ELECTRON_MESSAGE, remoteApi } from './remoteApi'
 
 /**
  * Input "Trình duyệt web": main render trang offscreen và gửi khung BGRA (chỉ vùng thay đổi) qua MessagePort;
- * ở đây ghép vào một canvas ngoài màn hình rồi vẽ ra như ảnh. Chưa hỗ trợ âm thanh của trang (audioSource = null).
+ * ở đây ghép vào một canvas ngoài màn hình rồi vẽ ra như ảnh.
+ * Âm thanh: lấy qua getDisplayMedia (capture frame của trang, xem audioCapture.ts) → `audioSource` là MediaStream một track;
+ * router âm thanh thấy nó (poll 500 ms) rồi thêm kênh vào mixer. Mất track (trang chết/đổi tiến trình) thì tự xin lại.
  */
+export type BrowserAudioState = 'pending' | 'live' | 'error'
+
 export class BrowserSource implements InputSource {
-  readonly audioSource = null
+  /** MediaStream chứa audio track của trang; null khi chưa có/đã mất (router sẽ gỡ kênh). */
+  audioSource: MediaStream | null = null
+  /** Trạng thái âm thanh cho UI (không ảnh hưởng `status` của hình). */
+  audioState: BrowserAudioState = 'pending'
+  /** Thông báo lỗi âm thanh (tiếng Việt) khi audioState === 'error'. */
+  audioError: string | null = null
+  private audioTrack: MediaStreamTrack | null = null
+  private audioTimer: ReturnType<typeof setTimeout> | null = null
+  private audioRun = 0
+  private disposed = false
   private config: BrowserInput
   private readonly surface = document.createElement('canvas')
   private readonly sctx: CanvasRenderingContext2D
@@ -35,7 +49,45 @@ export class BrowserSource implements InputSource {
     }
     window.addEventListener('message', this.onWindowMessage)
     void api.browser.start(config).then((r) => {
-      if (!r.ok) this.failure = r.error ?? 'Không mở được trang.'
+      if (!r.ok) {
+        this.failure = r.error ?? 'Không mở được trang.'
+        this.audioState = 'error'
+        this.audioError = this.failure
+        return
+      }
+      void this.acquireAudio(1)
+    })
+  }
+
+  private async acquireAudio(attempt: number): Promise<void> {
+    if (this.disposed) return
+    const run = ++this.audioRun
+    this.audioState = 'pending'
+    const r = await acquireBrowserAudio(this.id)
+    if (this.disposed || run !== this.audioRun) {
+      if (r.ok) r.track.stop()
+      return
+    }
+    if (!r.ok) {
+      this.audioError = r.error
+      if (attempt >= MAX_AUDIO_ATTEMPTS) {
+        this.audioState = 'error'
+        console.warn(`[MTMix] ${this.id}: ${r.error}`)
+        return
+      }
+      this.audioTimer = setTimeout(() => void this.acquireAudio(attempt + 1), retryDelayMs(attempt))
+      return
+    }
+    const track = r.track
+    this.audioTrack = track
+    this.audioError = null
+    this.audioState = 'live'
+    this.audioSource = new MediaStream([track])
+    track.addEventListener('ended', () => {
+      if (this.disposed || this.audioTrack !== track) return
+      this.audioTrack = null
+      this.audioSource = null // router gỡ kênh; xin lại sau một nhịp (trang có thể đang tải lại)
+      this.audioTimer = setTimeout(() => void this.acquireAudio(1), 500)
     })
   }
 
@@ -103,6 +155,12 @@ export class BrowserSource implements InputSource {
   }
 
   dispose(): void {
+    this.disposed = true
+    if (this.audioTimer) clearTimeout(this.audioTimer)
+    const t = this.audioTrack
+    this.audioTrack = null
+    this.audioSource = null
+    t?.stop()
     window.removeEventListener('message', this.onWindowMessage)
     if (this.port) {
       this.port.onmessage = null

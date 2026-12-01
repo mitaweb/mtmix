@@ -15,7 +15,7 @@ import {
   Volume2,
   VolumeX
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { OVERLAY_COUNT, type InputConfig } from '@shared/types'
 import { getCompositor } from '../engine/engine'
 import { formatDb } from '../engine/audio/math'
@@ -23,6 +23,8 @@ import { dbToSlider, sliderToDb, toMixerDb, withAudio } from '../store/audio'
 import { navPatch, supportsNav } from '../store/navigation'
 import { nowMs, useStore } from '../store/useStore'
 import { ADD_SECTIONS, metaFor } from './addMenu'
+import { InputTabs, TABPANEL_ID, TileTabMenu } from './InputTabs'
+import { visibleInputs } from '../store/tabs'
 
 function AddMenu() {
   const [open, setOpen] = useState(false)
@@ -90,6 +92,7 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
   const overlays = useStore((s) => s.production.overlays)
   const [renaming, setRenaming] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const thumb = useRef<HTMLCanvasElement>(null)
   const { Icon, label: kindLabel } = metaFor(input as InputConfig & { template?: string })
 
@@ -114,7 +117,14 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
       className={`flex w-[208px] shrink-0 flex-col gap-1.5 rounded-md bg-panel p-2 ${dragOver ? 'outline outline-2 outline-accent' : ''}`}
       aria-label={`Input ${num}: ${input.name}`}
       draggable={!renaming}
-      onDragStart={(e) => e.dataTransfer.setData('text/mtmix-input', input.id)}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setMenu({ x: e.clientX, y: e.clientY })
+      }}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/mtmix-input', input.id)
+        e.dataTransfer.effectAllowed = 'copyMove'
+      }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('text/mtmix-input')) {
           e.preventDefault()
@@ -290,27 +300,40 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
           <Trash2 size={13} />
         </button>
       </div>
+      {menu && <TileTabMenu inputId={input.id} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
     </article>
   )
 }
 
 export function InputStrip() {
   const inputs = useStore((s) => s.production.inputs)
+  const tabs = useStore((s) => s.production.tabs)
+  const activeTabId = useStore((s) => s.production.activeTabId)
+  const visible = useMemo(() => visibleInputs({ inputs, tabs, activeTabId }), [inputs, tabs, activeTabId])
+  const activeTab = tabs.find((t) => t.id === activeTabId)
   return (
-    <section className="flex h-[268px] shrink-0 flex-col border-t border-line bg-bg" aria-label="Danh sách input">
+    <section className="flex h-[296px] shrink-0 flex-col border-t border-line bg-bg" aria-label="Danh sách input">
       <div className="flex h-9 shrink-0 items-center gap-3 px-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-wide text-mute">Input ({inputs.length})</h2>
         <AddMenu />
-        <span className="text-[11px] text-mute">Phím 1–9 đưa input vào Preview. Kéo thả ô để sắp xếp.</span>
+        <span className="text-[11px] text-mute">Phím 1–9 đưa input vào Preview. Kéo ô để sắp xếp hoặc thả lên tab. Chuột phải để chuyển tab.</span>
       </div>
-      <div className="flex min-h-0 flex-1 items-start gap-2 overflow-x-auto overflow-y-hidden px-3 pb-2">
-        {inputs.length === 0 && (
+      <InputTabs />
+      <div
+        role="tabpanel"
+        id={TABPANEL_ID}
+        aria-labelledby={`input-tab-${activeTabId ?? 'all'}`}
+        className="flex min-h-0 flex-1 items-start gap-2 overflow-x-auto overflow-y-hidden px-3 pb-2 pt-2"
+      >
+        {visible.length === 0 && (
           <div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-line text-mute">
-            Chưa có input. Bấm &quot;Thêm input&quot; để bắt đầu.
+            {inputs.length === 0
+              ? 'Chưa có input. Bấm "Thêm input" để bắt đầu.'
+              : `Tab "${activeTab?.name ?? ''}" chưa có input. Chuột phải vào một ô input, chọn "Chuyển vào tab", hoặc kéo ô thả lên tab.`}
           </div>
         )}
-        {inputs.map((input, i) => (
-          <Tile key={input.id} input={input} index={i} />
+        {visible.map(({ input, number }) => (
+          <Tile key={input.id} input={input} index={number - 1} />
         ))}
       </div>
     </section>

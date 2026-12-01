@@ -9,6 +9,7 @@ import {
 } from '@shared/types'
 import { defaultExtraInput, type ExtraInputKind } from '@shared/inputKinds2'
 import { REMOTE_KINDS, defaultRemoteInput, type RemoteInputKind } from '@shared/remoteInputs'
+import { isTabAction, pruneTabs, reduceTabs, type InputTab, type TabAction } from './tabs'
 
 const EXTRA_KIND_SET: ReadonlySet<string> = new Set<ExtraInputKind>([
   'list',
@@ -42,6 +43,9 @@ export interface ProductionState {
   /** Loại transition mà T-bar kéo tay sẽ dùng (lần gần nhất khác cut). */
   tbarKind: TimedKind
   overlays: OverlaySlot[]
+  /** Tab nhóm input do người dùng tạo. "Tất cả" là activeTabId === null. */
+  tabs: InputTab[]
+  activeTabId: string | null
 }
 
 export const DEFAULT_DURATION_MS = 500
@@ -56,11 +60,14 @@ export function createInitialState(): ProductionState {
     transition: null,
     durationMs: DEFAULT_DURATION_MS,
     tbarKind: 'fade',
-    overlays: Array.from({ length: OVERLAY_COUNT }, () => ({ inputId: null, on: false }))
+    overlays: Array.from({ length: OVERLAY_COUNT }, () => ({ inputId: null, on: false })),
+    tabs: [],
+    activeTabId: null
   }
 }
 
 export type ProductionAction =
+  | TabAction
   | { type: 'addInput'; input: InputConfig }
   | { type: 'removeInput'; id: string }
   | { type: 'renameInput'; id: string; name: string }
@@ -84,6 +91,7 @@ export type ProductionAction =
       overlays: OverlaySlot[]
       durationMs: number
       tbarKind: TimedKind
+      tabs?: InputTab[]
     }
 
 const clamp01 = (n: number): number => (n < 0 ? 0 : n > 1 ? 1 : n)
@@ -91,6 +99,12 @@ const validChannel = (c: number): boolean => Number.isInteger(c) && c >= 0 && c 
 
 /** Factory input mặc định; `extra` ghi đè các trường riêng của loại. */
 export function makeInput(kind: InputKind, id: string, extra: Record<string, unknown> = {}): InputConfig {
+  const input = makeInputRaw(kind, id, extra)
+  // Mọi input mới luôn BẬT tiếng, 0 dB, nghe được ngay (không AFV); người dùng tự hạ bằng thanh âm lượng.
+  return { ...input, audio: { ...input.audio, muted: false, gainDb: 0, followVideo: false }, ...('audio' in extra ? { audio: extra.audio } : {}) } as InputConfig
+}
+
+function makeInputRaw(kind: InputKind, id: string, extra: Record<string, unknown>): InputConfig {
   if (EXTRA_KIND_SET.has(kind)) {
     const d = defaultExtraInput(kind as ExtraInputKind, id, DEFAULT_NAMES[kind])
     return { ...d, ...extra } as InputConfig
@@ -193,6 +207,7 @@ function startTransition(
 const clampDuration = (ms: number): number => Math.min(MAX_DURATION_MS, Math.max(MIN_DURATION_MS, Math.round(ms)))
 
 export function productionReducer(s: ProductionState, a: ProductionAction): ProductionState {
+  if (isTabAction(a)) return reduceTabs(s, a)
   switch (a.type) {
     case 'addInput': {
       if (s.inputs.some((i) => i.id === a.input.id)) return s
@@ -205,6 +220,7 @@ export function productionReducer(s: ProductionState, a: ProductionAction): Prod
       return {
         ...s,
         inputs: s.inputs.filter((i) => i.id !== a.id),
+        tabs: s.tabs.map((t) => (t.inputIds.includes(a.id) ? { ...t, inputIds: t.inputIds.filter((x) => x !== a.id) } : t)),
         previewId: s.previewId === a.id ? null : s.previewId,
         programId: s.programId === a.id ? null : s.programId,
         transition: touched ? null : s.transition,
@@ -347,7 +363,8 @@ export function productionReducer(s: ProductionState, a: ProductionAction): Prod
         previewId: a.inputs[0]?.id ?? null,
         durationMs: clampDuration(a.durationMs),
         tbarKind: a.tbarKind,
-        overlays
+        overlays,
+        tabs: pruneTabs(a.tabs ?? [], ids)
       }
     }
   }

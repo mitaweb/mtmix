@@ -4,6 +4,7 @@ import { defaultTitleTemplate, type TitleTemplateKind } from '@shared/inputKinds
 import { OVERLAY_COUNT, type InputConfig, type InputKind, type OverlaySlot } from '@shared/types'
 import { gainToDb } from '../engine/audio/math'
 import { normalizeDb, type AudioState } from './audio'
+import { sanitizeTabs, type InputTab } from './tabs'
 import { DEFAULT_DURATION_MS, makeInput, type ProductionState, type TimedKind } from './production'
 
 export const PROJECT_VERSION = 1
@@ -64,6 +65,7 @@ export interface ProjectData {
   overlays: OverlaySlot[]
   durationMs: number
   tbarKind: TimedKind
+  tabs: InputTab[]
   stream: { url: string; bitrateKbps: number } | null
   masterAudio: Partial<AudioState['master']> | null
 }
@@ -77,6 +79,7 @@ export function serializeProject(s: ProductionState, extras: ProjectExtras): str
       version: PROJECT_VERSION,
       inputs: s.inputs,
       overlays: s.overlays,
+      tabs: s.tabs,
       transition: { durationMs: s.durationMs, tbarKind: s.tbarKind },
       audio: { master: extras.audio ?? { db: 0, muted: false } },
       stream: { url: extras.stream.url, bitrateKbps: extras.stream.bitrateKbps }
@@ -160,6 +163,8 @@ export function parseProject(text: string): ParseResult {
     .map(sanitizeInput)
     .filter((i): i is InputConfig => i !== null)
 
+  const tabs = sanitizeTabs(raw.tabs, new Set(inputs.map((i) => i.id)))
+
   const rawOverlays = Array.isArray(raw.overlays) ? raw.overlays : []
   const overlays: OverlaySlot[] = Array.from({ length: OVERLAY_COUNT }, (_, c) => {
     const o = rawOverlays[c]
@@ -181,5 +186,5 @@ export function parseProject(text: string): ParseResult {
     ? { ...(typeof au.db === 'number' ? { db: au.db } : {}), muted: au.muted === true }
     : null
 
-  return { ok: true, project: { inputs, overlays, durationMs, tbarKind, stream, masterAudio } }
+  return { ok: true, project: { inputs, overlays, durationMs, tbarKind, tabs, stream, masterAudio } }
 }

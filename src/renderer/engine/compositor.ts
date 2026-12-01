@@ -15,6 +15,13 @@ export const PROGRAM_SIZE = { w: 1920, h: 1080 } as const
 export const PREVIEW_SIZE = { w: 1280, h: 720 } as const
 export const THUMB_SIZE = { w: 192, h: 108 } as const
 export const TARGET_FPS = 30
+/**
+ * Program được vẽ theo nhịp màn hình (tối đa 60 Hz) chứ không khoá 30: nếu khoá 30 trên màn 60 Hz,
+ * nhịp vẽ "lệch pha" với video 30 fps nên có lúc lấy trùng một khung rồi bỏ khung kế tiếp (giật).
+ * Ghi/stream/output vẫn lấy mẫu 30 fps qua captureStream(30).
+ */
+export const RENDER_FPS_CAP = 60
+const PREVIEW_INTERVAL_MS = 1000 / TARGET_FPS
 export const OVERLAY_FADE_MS = 300
 const THUMB_INTERVAL_MS = 200
 const FPS_REPORT_MS = 500
@@ -36,6 +43,7 @@ export class Compositor {
   private lastFrame = 0
   private lastTick = 0
   private lastThumbs = 0
+  private lastPreview = 0
   private fpsFrames = 0
   private fpsSince = 0
 
@@ -127,7 +135,7 @@ export class Compositor {
   private loop = (now: number): void => {
     if (!this.running) return
     this.raf = requestAnimationFrame(this.loop)
-    const interval = 1000 / TARGET_FPS
+    const interval = 1000 / RENDER_FPS_CAP
     const elapsed = now - this.lastFrame
     if (elapsed < interval - 1.5) return
     this.lastFrame = now - (elapsed % interval)
@@ -149,7 +157,10 @@ export class Compositor {
     }
 
     this.renderProgram(state)
-    this.renderPreview(state)
+    if (now - this.lastPreview >= PREVIEW_INTERVAL_MS - 2) {
+      this.lastPreview = now
+      this.renderPreview(state)
+    }
 
     if (now - this.lastThumbs >= THUMB_INTERVAL_MS) {
       this.lastThumbs = now
