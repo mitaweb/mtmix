@@ -1,5 +1,6 @@
 import type { InputConfig } from '@shared/types'
 import { toFileUrl } from '@shared/fileUrl'
+import type { ExtraSourceDeps } from './deps'
 import { drawMessage, fitContain } from './draw'
 import type { InputSource, Rect, SourceStatus } from './types'
 
@@ -18,7 +19,8 @@ export class VideoSource implements InputSource {
 
   constructor(
     readonly id: string,
-    config: VideoConfig
+    config: VideoConfig,
+    private readonly deps: ExtraSourceDeps = {}
   ) {
     this.path = config.path
     this.restartToken = config.restartToken
@@ -35,12 +37,23 @@ export class VideoSource implements InputSource {
     v.onerror = () => {
       this.status = 'error'
     }
+    // Hết video (không lặp): đứng ở khung cuối, nút trên ô input quay về "Phát".
+    v.onended = () => {
+      this.playing = false
+      this.deps.patchInput?.(this.id, { playing: false })
+    }
     if (this.path) {
       v.src = toFileUrl(this.path)
       if (this.playing) void v.play().catch(() => undefined)
     } else {
       this.status = 'error'
     }
+  }
+
+  /** Số giây còn lại; null khi chưa biết thời lượng. */
+  get remainingSec(): number | null {
+    const v = this.video
+    return Number.isFinite(v.duration) && v.duration > 0 ? Math.max(0, v.duration - v.currentTime) : null
   }
 
   get audioSource(): HTMLMediaElement | null {
@@ -85,6 +98,7 @@ export class VideoSource implements InputSource {
     const v = this.video
     v.onloadeddata = null
     v.onerror = null
+    v.onended = null
     v.pause()
     v.removeAttribute('src')
     v.load()

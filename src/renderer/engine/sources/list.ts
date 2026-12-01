@@ -41,6 +41,10 @@ export class ListSource implements InputSource {
     }
     v.onended = () => {
       if (this.c.autoAdvance) this.advance()
+      else if (this.c.playing) {
+        this.c = { ...this.c, playing: false }
+        this.deps.patchInput?.(this.id, { playing: false })
+      }
     }
     v.onerror = () => {
       this.errorStreak++
@@ -58,6 +62,12 @@ export class ListSource implements InputSource {
 
   onAudioRouted(): void {
     this.video.muted = false
+  }
+
+  /** Số giây còn lại của mục hiện tại; null khi chưa biết thời lượng. */
+  get remainingSec(): number | null {
+    const v = this.video
+    return Number.isFinite(v.duration) && v.duration > 0 ? Math.max(0, v.duration - v.currentTime) : null
   }
 
   /** Mục đang phát (chỉ số trong danh sách), -1 nếu rỗng. */

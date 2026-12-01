@@ -9,6 +9,7 @@ import {
 } from '@shared/types'
 import { defaultExtraInput, type ExtraInputKind } from '@shared/inputKinds2'
 import { REMOTE_KINDS, defaultRemoteInput, type RemoteInputKind } from '@shared/remoteInputs'
+import { applyPlayback, type PlaybackCommand } from './playback'
 import { isTabAction, pruneTabs, reduceTabs, type InputTab, type TabAction } from './tabs'
 
 const EXTRA_KIND_SET: ReadonlySet<string> = new Set<ExtraInputKind>([
@@ -74,6 +75,7 @@ export type ProductionAction =
   | { type: 'reorderInput'; id: string; toIndex: number }
   | { type: 'updateInput'; id: string; patch: Partial<InputConfig> }
   | { type: 'restartVideo'; id: string }
+  | { type: 'applyPlayback'; commands: PlaybackCommand[] }
   | { type: 'setPreview'; id: string }
   | { type: 'cut' }
   | { type: 'startTransition'; kind: TransitionType; now: number; durationMs?: number }
@@ -126,7 +128,7 @@ function makeInputRaw(kind: InputKind, id: string, extra: Record<string, unknown
       specific = { path: '' }
       break
     case 'video':
-      specific = { path: '', loop: true, playing: true, restartToken: 0 }
+      specific = { path: '', loop: true, playing: false, restartToken: 0, autoPlay: true, autoPause: true, autoRestart: false }
       break
     case 'title':
       specific = {
@@ -263,6 +265,11 @@ export function productionReducer(s: ProductionState, a: ProductionAction): Prod
           i.id === a.id && i.kind === 'video' ? { ...i, restartToken: i.restartToken + 1, playing: true } : i
         )
       }
+
+    case 'applyPlayback': {
+      const inputs = applyPlayback(s.inputs, a.commands)
+      return inputs === s.inputs ? s : { ...s, inputs }
+    }
 
     case 'setPreview':
       if (s.transition || !s.inputs.some((i) => i.id === a.id)) return s

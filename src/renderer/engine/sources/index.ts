@@ -20,7 +20,7 @@ export function createSource(config: InputConfig, deps?: ExtraSourceDeps): Input
     case 'image':
       return new ImageSource(config.id, config)
     case 'video':
-      return new VideoSource(config.id, config)
+      return new VideoSource(config.id, config, deps)
     case 'title':
       return new TitleSource(config.id, config)
     case 'camera':

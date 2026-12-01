@@ -22,6 +22,10 @@ export interface ListInput extends ExtraBase {
   /** Hết mục thì tự chuyển mục kế. */
   autoAdvance: boolean
   restartToken: number
+  /** Tự phát khi lên Program / overlay; tự dừng khi rời; phát lại từ đầu mỗi lần lên (như video). */
+  autoPlay: boolean
+  autoPause: boolean
+  autoRestart: boolean
   /** Lệnh điều hướng: tăng cmdToken để source thực hiện `cmd` (jump dùng cmdIndex). */
   cmd: 'next' | 'prev' | 'jump'
   cmdIndex: number
@@ -173,7 +177,7 @@ export function defaultExtraInput(kind: ExtraInputKind, id: string, name: string
   const base = { id, name, audio: { ...AUDIO_DEFAULT } }
   switch (kind) {
     case 'list':
-      return { ...base, kind, paths: [], index: 0, playing: true, loop: true, shuffle: false, autoAdvance: true, restartToken: 0, cmd: 'next', cmdIndex: 0, cmdToken: 0 }
+      return { ...base, kind, paths: [], index: 0, playing: false, loop: true, shuffle: false, autoAdvance: true, restartToken: 0, autoPlay: true, autoPause: true, autoRestart: false, cmd: 'next', cmdIndex: 0, cmdToken: 0 }
     case 'audioFile':
       return { ...base, kind, path: '', loop: false, playing: true, restartToken: 0 }
     case 'audioDevice':

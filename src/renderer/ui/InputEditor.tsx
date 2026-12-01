@@ -7,6 +7,7 @@ import { api } from '../bridge'
 import { useStore } from '../store/useStore'
 import { ExtraInputEditor } from './editors'
 import { RemoteInputFields } from './editors/remote/RemoteInputFields'
+import { PlaybackOptions } from './editors/PlaybackOptions'
 import { Modal } from './Modal'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -190,6 +191,7 @@ export function InputEditor() {
             </label>
           </div>
         )}
+        {input.kind === 'video' && <PlaybackOptions input={input} patch={patch} />}
 
         {input.kind === 'title' && (
           <>

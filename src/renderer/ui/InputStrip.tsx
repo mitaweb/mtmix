@@ -16,6 +16,7 @@ import {
   VolumeX
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { pptMode, type PowerPointInput } from '@shared/remoteInputs'
 import { OVERLAY_COUNT, type InputConfig } from '@shared/types'
 import { getCompositor } from '../engine/engine'
 import { formatDb } from '../engine/audio/math'
@@ -24,6 +25,8 @@ import { navPatch, supportsNav } from '../store/navigation'
 import { nowMs, useStore } from '../store/useStore'
 import { ADD_SECTIONS, metaFor } from './addMenu'
 import { InputTabs, TABPANEL_ID, TileTabMenu } from './InputTabs'
+import { PptLiveBar } from './PptLiveBar'
+import { RemainingTime } from './RemainingTime'
 import { visibleInputs } from '../store/tabs'
 
 function AddMenu() {
@@ -95,6 +98,7 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const thumb = useRef<HTMLCanvasElement>(null)
   const { Icon, label: kindLabel } = metaFor(input as InputConfig & { template?: string })
+  const livePpt = input.kind === 'powerpoint' && pptMode(input as PowerPointInput) === 'live'
 
   useEffect(() => {
     const c = thumb.current
@@ -156,7 +160,8 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
             {isProgram ? 'PGM' : 'PRV'}
           </span>
         )}
-        {supportsNav(input) && (
+        {(input.kind === 'video' || input.kind === 'list') && <RemainingTime id={input.id} isProgram={isProgram} />}
+        {supportsNav(input) && !livePpt && (
           <div className="absolute bottom-1 right-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
             <button
               className="rounded bg-black/75 p-1 hover:bg-black"
@@ -206,6 +211,8 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
           </div>
         )}
       </div>
+
+      {livePpt && <PptLiveBar input={input as PowerPointInput} isProgram={isProgram} num={num} />}
 
       <div className="flex items-center gap-1">
         {renaming ? (
@@ -312,11 +319,11 @@ export function InputStrip() {
   const visible = useMemo(() => visibleInputs({ inputs, tabs, activeTabId }), [inputs, tabs, activeTabId])
   const activeTab = tabs.find((t) => t.id === activeTabId)
   return (
-    <section className="flex h-[296px] shrink-0 flex-col border-t border-line bg-bg" aria-label="Danh sách input">
+    <section className="flex h-[332px] shrink-0 flex-col border-t border-line bg-bg" aria-label="Danh sách input">
       <div className="flex h-9 shrink-0 items-center gap-3 px-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-wide text-mute">Input ({inputs.length})</h2>
         <AddMenu />
-        <span className="text-[11px] text-mute">Phím 1–9 đưa input vào Preview. Kéo ô để sắp xếp hoặc thả lên tab. Chuột phải để chuyển tab.</span>
+        <span className="text-[11px] text-mute">Phím 1–9: Preview. PageDown/PageUp hoặc ←/→: slide PowerPoint, B: màn đen. Kéo ô để sắp xếp hoặc thả lên tab. Chuột phải để chuyển tab.</span>
       </div>
       <InputTabs />
       <div

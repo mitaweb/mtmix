@@ -39,6 +39,12 @@ export interface VideoInput extends InputBase {
   playing: boolean
   /** Tăng mỗi lần bấm "Phát lại" để source tua về 0. */
   restartToken: number
+  /** Tự phát khi lên Program / overlay (đầu transition). */
+  autoPlay: boolean
+  /** Tự dừng (giữ vị trí) khi rời Program và không còn overlay nào bật. */
+  autoPause: boolean
+  /** Mỗi lần lên Program phát lại từ đầu thay vì tiếp tục. */
+  autoRestart: boolean
 }
 export type TitleLayout = 'lower-third' | 'center'
 export interface TitleInput extends InputBase {

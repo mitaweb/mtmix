@@ -36,6 +36,7 @@ const ENUMS: Record<string, readonly string[]> = {
   'animatedImage.mode': ['animated', 'sequence'],
   'stream.protocol': ['rtmp', 'srt', 'rtsp', 'hls', 'udp', 'http'],
   'stream.mode': ['pull', 'listen'],
+  'powerpoint.mode': ['live', 'static'],
   'titleTemplate.template': TEMPLATES,
   'titleTemplate.position': ['bottom', 'top'],
   'titleTemplate.format': ['HH:mm:ss', 'HH:mm', 'hh:mm:ss A', 'hh:mm A'],
@@ -46,6 +47,7 @@ const ENUMS: Record<string, readonly string[]> = {
 const NULLABLE_TYPE: Record<string, 'string' | 'number'> = { utcOffsetMinutes: 'number' }
 /** Cờ "đang chạy" luôn về false khi nạp dự án (không tự phát / tự đếm khi mở file). */
 const RUNTIME_OFF: Record<string, readonly string[]> = {
+  video: ['playing'],
   list: ['playing'],
   photos: ['playing'],
   titleTemplate: ['playing', 'running', 'clockRunning']

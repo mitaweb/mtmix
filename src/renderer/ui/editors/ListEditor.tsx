@@ -2,6 +2,7 @@ import { Music, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-rea
 import type { ListInput } from '@shared/inputKinds2'
 import { FileListEditor } from './FileListEditor'
 import { Check, type EditorProps, type PickFiles } from './fields'
+import { PlaybackOptions } from './PlaybackOptions'
 
 /** Danh sách phát: thêm/sắp xếp tệp, Trước/Sau/nhảy tới mục, tự chuyển, lặp, xáo. */
 export function ListEditor({ input, patch, pickFiles }: EditorProps<ListInput> & { pickFiles: PickFiles }) {
@@ -49,6 +50,7 @@ export function ListEditor({ input, patch, pickFiles }: EditorProps<ListInput> &
         <Check label="Lặp lại danh sách" checked={input.loop} onChange={(loop) => patch({ loop })} />
         <Check label="Xáo trộn" checked={input.shuffle} onChange={(shuffle) => patch({ shuffle })} />
       </div>
+      <PlaybackOptions input={input} patch={patch} />
       <p className="text-[11px] text-mute">Đổi danh sách sẽ tải lại input. Tệp chỉ có tiếng hiện thẻ âm thanh thay cho hình.</p>
     </div>
   )
