@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, sharedTexture } from 'electron'
 import { IPC } from '@shared/ipc'
 import { toFileUrl } from '@shared/fileUrl'
 import { OUTPUT_IPC } from '@shared/output'
@@ -43,15 +43,23 @@ const api: MtmixApi = {
     status: OUTPUT_IPC.streamStatus
   }),
   setDirty: (dirty) => ipcRenderer.send(IPC.appSetDirty, dirty),
+  setLive: (active) => ipcRenderer.send(IPC.appSetLive, active),
   onSaveThenClose: (cb) => {
     const listener = (): void => cb()
     ipcRenderer.on(IPC.appSaveThenClose, listener)
     return () => ipcRenderer.removeListener(IPC.appSaveThenClose, listener)
   },
+  onWindowVisible: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, visible: boolean): void => cb(visible)
+    ipcRenderer.on(IPC.appWindowVisible, listener)
+    return () => ipcRenderer.removeListener(IPC.appWindowVisible, listener)
+  },
   closeNow: () => ipcRenderer.send(IPC.appCloseNow),
   listDisplays: () => ipcRenderer.invoke('output:list-displays'),
   fileUrl: toFileUrl,
-  remote: createRemoteInputsApi(ipcRenderer),
+  remote: createRemoteInputsApi(ipcRenderer, undefined, (dispatch) =>
+    sharedTexture?.setSharedTextureReceiver(async (data, meta) => dispatch(data.importedSharedTexture, meta))
+  ),
   updater: {
     getInfo: () => ipcRenderer.invoke(IPC.updaterInfo),
     check: () => ipcRenderer.invoke(IPC.updaterCheck),

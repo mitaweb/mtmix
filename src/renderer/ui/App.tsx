@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { api } from '../bridge'
-import { previewCanvas, programCanvas, startEngine, stopEngine } from '../engine/engine'
+import { getCompositor, previewCanvas, programCanvas, startEngine, stopEngine } from '../engine/engine'
+import { isOutputActive } from '../store/outputs'
 import { useStore } from '../store/useStore'
 import { AudioPanel } from './AudioPanel'
 import { BottomBar } from './BottomBar'
@@ -32,6 +33,13 @@ export function App() {
   // Main hỏi Lưu / Không lưu / Huỷ khi đóng cửa sổ; renderer chỉ báo trạng thái "chưa lưu" và lưu khi được yêu cầu.
   useEffect(() => {
     api.setDirty(useStore.getState().dirty)
+    // Đang Ghi / Stream (kể cả đang khởi động): main chặn máy ngủ và nâng ưu tiên tiến trình.
+    const isLive = (s: ReturnType<typeof useStore.getState>): boolean =>
+      isOutputActive(s.outputs.record.status) || isOutputActive(s.outputs.stream.status)
+    const unsubLive = useStore.subscribe((s, prev) => {
+      if (isLive(s) !== isLive(prev)) api.setLive(isLive(s))
+    })
+    const unsubVisible = api.onWindowVisible((v) => getCompositor()?.setUiVisible(v))
     const unsubDirty = useStore.subscribe((s, prev) => {
       if (s.dirty !== prev.dirty) api.setDirty(s.dirty)
     })
@@ -43,6 +51,8 @@ export function App() {
       })()
     })
     return () => {
+      unsubLive()
+      unsubVisible()
       unsubDirty()
       unsubClose()
     }

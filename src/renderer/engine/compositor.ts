@@ -37,7 +37,7 @@ export interface CompositorDeps {
 
 export class Compositor {
   private sources = new Map<string, { config: InputConfig; source: InputSource }>()
-  private thumbs = new Map<string, HTMLCanvasElement>()
+  private thumbs = new Map<string, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>()
   private overlayAlpha: number[] = Array.from({ length: OVERLAY_COUNT }, () => 0)
   private programCtx: CanvasRenderingContext2D
   private previewCtx: CanvasRenderingContext2D
@@ -48,6 +48,7 @@ export class Compositor {
   private lastThumbs = 0
   private lastPreview = 0
   private lastRafAt = 0
+  private uiVisible = true
   private ticker: Worker | null = null
   private fpsFrames = 0
   private fpsSince = 0
@@ -107,11 +108,23 @@ export class Compositor {
   registerThumb(id: string, canvas: HTMLCanvasElement): () => void {
     canvas.width = THUMB_SIZE.w
     canvas.height = THUMB_SIZE.h
-    this.thumbs.set(id, canvas)
-    this.drawThumbs()
+    const ctx = canvas.getContext('2d', { alpha: false })
+    if (!ctx) return () => undefined
+    const entry = { canvas, ctx }
+    this.thumbs.set(id, entry)
+    this.drawThumb(id, entry)
     return () => {
-      if (this.thumbs.get(id) === canvas) this.thumbs.delete(id)
+      if (this.thumbs.get(id) === entry) this.thumbs.delete(id)
     }
+  }
+
+  /** Cửa sổ thu nhỏ / ẩn thì ngừng vẽ Preview và thumbnail (không ai nhìn); Program vẫn chạy cho ghi / stream. */
+  setUiVisible(visible: boolean): void {
+    if (visible && !this.uiVisible) {
+      this.lastPreview = 0
+      this.lastThumbs = 0
+    }
+    this.uiVisible = visible
   }
 
   start(): void {
@@ -197,12 +210,14 @@ export class Compositor {
     }
 
     this.renderProgram(state)
-    if (now - this.lastPreview >= PREVIEW_INTERVAL_MS - 2) {
+    // Preview và thumbnail chỉ phục vụ giao diện: cửa sổ thu nhỏ / bị che thì bỏ qua (Program vẫn chạy cho ghi / stream).
+    const uiVisible = this.uiVisible
+    if (uiVisible && now - this.lastPreview >= PREVIEW_INTERVAL_MS - 2) {
       this.lastPreview = now
       this.renderPreview(state)
     }
 
-    if (now - this.lastThumbs >= THUMB_INTERVAL_MS) {
+    if (uiVisible && now - this.lastThumbs >= THUMB_INTERVAL_MS) {
       this.lastThumbs = now
       this.drawThumbs()
     }
@@ -237,7 +252,7 @@ export class Compositor {
         drawIn()
       }
     } else if (state.programId) {
-      this.drawLayer(ctx, this.getSource(state.programId), IDENTITY, w, h, true)
+      this.drawLayer(ctx, this.getSource(state.programId), IDENTITY, w, h, false) // nền đã đổ đen ở trên
     }
 
     // Overlay 1..4 vẽ đè theo thứ tự.
@@ -254,7 +269,7 @@ export class Compositor {
     const { w, h } = PREVIEW_SIZE
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, w, h)
-    if (state.previewId) this.drawLayer(ctx, this.getSource(state.previewId), IDENTITY, w, h, true)
+    if (state.previewId) this.drawLayer(ctx, this.getSource(state.previewId), IDENTITY, w, h, false)
   }
 
   private drawLayer(
@@ -286,14 +301,13 @@ export class Compositor {
   }
 
   private drawThumbs(): void {
-    for (const [id, canvas] of this.thumbs) {
-      const ctx = canvas.getContext('2d', { alpha: false })
-      const source = this.getSource(id)
-      if (!ctx) continue
-      ctx.fillStyle = '#000'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      source?.draw(ctx, { x: 0, y: 0, w: canvas.width, h: canvas.height }, 1)
-    }
+    for (const [id, entry] of this.thumbs) this.drawThumb(id, entry)
+  }
+
+  private drawThumb(id: string, { canvas, ctx }: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }): void {
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    this.getSource(id)?.draw(ctx, { x: 0, y: 0, w: canvas.width, h: canvas.height }, 1)
   }
 }
 

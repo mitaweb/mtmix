@@ -1,15 +1,31 @@
 import { join } from 'node:path'
-import type { StreamSettings } from '../../shared/output'
+import type { InputInfo, StreamSettings } from '../../shared/output'
 
 const FPS = 30
 
-/** webm (VP9/Opus) từ pipe:0 -> mp4 H.264 + AAC. MediaRecorder cho PTS biến thiên, không có duration. */
-export function buildRecordArgs(outPath: string): string[] {
+/** Mặc định khi chưa biết codec: giả định VP9/Opus (đường transcode đầy đủ, an toàn nhất). */
+const FALLBACK_INPUT: InputInfo = { video: 'vp9', audio: 'opus' }
+
+const AUDIO_FILTER = 'aresample=async=1:first_pts=0'
+
+/** Tham số audio: AAC từ MediaRecorder đi thẳng (copy); Opus thì chuyển sang AAC (rẻ). */
+function audioArgs(input: InputInfo, kbps: number): string[] {
+  if (input.audio === 'aac') return ['-c:a', 'copy']
+  return ['-c:a', 'aac', '-b:a', `${kbps}k`, '-ar', '48000', '-af', AUDIO_FILTER]
+}
+
+/**
+ * Luồng MediaRecorder -> pipe:0 -> mp4 (H.264 + AAC).
+ * H.264 (phần cứng ở renderer): chỉ remux, không mã hoá lại. PTS của MediaRecorder là biến thiên (VFR),
+ * mp4 giữ nguyên từng mốc thời gian nên phát mượt; không ép CFR vì `-r`/`-fps_mode cfr` buộc phải encode lại.
+ * Các codec khác (VP8/VP9): giải mã + x264 như trước.
+ */
+export function buildRecordArgs(outPath: string, input: InputInfo = FALLBACK_INPUT): string[] {
+  const head = ['-hide_banner', '-y', '-fflags', '+genpts', '-i', 'pipe:0']
+  const tail = ['-movflags', '+faststart', outPath]
+  if (input.video === 'h264') return [...head, '-c:v', 'copy', ...audioArgs(input, 192), ...tail]
   return [
-    '-hide_banner',
-    '-y',
-    '-fflags', '+genpts',
-    '-i', 'pipe:0',
+    ...head,
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', '20',
@@ -19,9 +35,8 @@ export function buildRecordArgs(outPath: string): string[] {
     '-c:a', 'aac',
     '-b:a', '192k',
     '-ar', '48000',
-    '-af', 'aresample=async=1:first_pts=0',
-    '-movflags', '+faststart',
-    outPath
+    '-af', AUDIO_FILTER,
+    ...tail
   ]
 }
 
@@ -31,11 +46,16 @@ export function joinRtmpUrl(url: string, key: string): string {
   return k ? `${base}/${k}` : base
 }
 
-export function buildStreamArgs(s: StreamSettings): string[] {
+/**
+ * RTMP/FLV cần H.264 + AAC. Đầu vào H.264 (renderer đã đặt bitrate và khoá keyframe ~1.5 s): copy thẳng.
+ * Ngược lại: giải mã VP8/VP9 rồi x264 veryfast, GOP 2 s.
+ */
+export function buildStreamArgs(s: StreamSettings, input: InputInfo = FALLBACK_INPUT): string[] {
+  const head = ['-hide_banner', '-fflags', '+genpts', '-i', 'pipe:0']
+  const tail = ['-f', 'flv', joinRtmpUrl(s.url, s.key)]
+  if (input.video === 'h264') return [...head, '-c:v', 'copy', ...audioArgs(input, s.audioKbps), ...tail]
   return [
-    '-hide_banner',
-    '-fflags', '+genpts',
-    '-i', 'pipe:0',
+    ...head,
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-tune', 'zerolatency',
@@ -49,9 +69,8 @@ export function buildStreamArgs(s: StreamSettings): string[] {
     '-c:a', 'aac',
     '-b:a', `${s.audioKbps}k`,
     '-ar', '48000',
-    '-af', 'aresample=async=1:first_pts=0',
-    '-f', 'flv',
-    joinRtmpUrl(s.url, s.key)
+    '-af', AUDIO_FILTER,
+    ...tail
   ]
 }
 

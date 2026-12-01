@@ -1,6 +1,7 @@
 // Kiểu dùng chung cho các input "từ xa": Luồng mạng, Trình duyệt web, PowerPoint.
 // Chỉ chứa kiểu + hằng số (không import electron / DOM) để main, preload và renderer cùng dùng.
 
+import type { PaintLevel } from './paintRate'
 import type { PptLiveCommand, PptLiveState } from './pptLive'
 import type { InputAudio } from './types'
 
@@ -99,6 +100,22 @@ export interface BrowserAckMsg {
   type: 'ack'
   seq: number
 }
+/** renderer -> main (qua cổng khung hình): mức vẽ mong muốn của trang, theo nơi source đang được nhìn thấy (xem paintRate.ts). */
+export interface BrowserRateMsg {
+  type: 'rate'
+  level: PaintLevel
+}
+/** Khung GPU (shared texture): main gửi kèm siêu dữ liệu này; renderer lấy VideoFrame rồi vẽ vào canvas bề mặt. */
+export interface BrowserTextureMeta {
+  id: string
+  seq: number
+}
+/** Phần của SharedTextureImported mà renderer dùng (shared không import electron). `getVideoFrame` trả VideoFrame. */
+export interface BrowserTextureHandle {
+  getVideoFrame(): unknown
+  release(): void
+}
+export type BrowserTextureReceiver = (tex: BrowserTextureHandle, meta: BrowserTextureMeta) => Promise<void> | void
 /** main -> renderer qua cùng cổng: trạng thái tải trang. */
 export interface BrowserStatusMsg {
   type: 'status'
@@ -197,6 +214,8 @@ export interface RemoteInputsApi {
     pickHtml(): Promise<string | null>
     /** Cho phép đúng một lời gọi getDisplayMedia kế tiếp nhận âm thanh của trang này. */
     armAudio?(id: string): Promise<StartResult>
+    /** Nhận khung GPU (shared texture) của mọi input Trình duyệt; một receiver duy nhất, phân phối theo meta.id. Thiếu = chỉ có đường BGRA. */
+    setTextureReceiver?(cb: BrowserTextureReceiver): void
   }
   powerpoint: {
     pick(): Promise<string | null>
@@ -337,8 +356,15 @@ export interface IpcRendererLike {
 export function createRemoteInputsApi(
   ipc: IpcRendererLike,
   postToMainWorld: (message: unknown, ports: unknown[]) => void = (m, p) =>
-    (globalThis as unknown as { postMessage(m: unknown, origin: string, t: unknown[]): void }).postMessage(m, '*', p)
+    (globalThis as unknown as { postMessage(m: unknown, origin: string, t: unknown[]): void }).postMessage(m, '*', p),
+  /** Đăng ký nhận khung GPU từ main (preload: electron.sharedTexture.setSharedTextureReceiver). Thiếu = không có đường GPU. */
+  registerTextureSink?: (dispatch: BrowserTextureReceiver) => void
 ): RemoteInputsApi {
+  let textureReceiver: BrowserTextureReceiver | null = null
+  registerTextureSink?.(async (tex, meta) => {
+    if (textureReceiver) await textureReceiver(tex, meta)
+    else tex.release() // chưa ai nhận: trả texture để main không cạn
+  })
   const subscribe = <T>(channel: string, cb: (v: T) => void): (() => void) => {
     const l = (_e: unknown, v: T): void => cb(v)
     ipc.on(channel, l)
@@ -362,7 +388,8 @@ export function createRemoteInputsApi(
       reload: (id) => ipc.invoke(REMOTE_IPC.browserReload, id),
       interact: (id) => ipc.invoke(REMOTE_IPC.browserInteract, id),
       pickHtml: () => ipc.invoke(REMOTE_IPC.browserPickHtml),
-      armAudio: (id) => ipc.invoke(REMOTE_IPC.browserAudioArm, id)
+      armAudio: (id) => ipc.invoke(REMOTE_IPC.browserAudioArm, id),
+      ...(registerTextureSink ? { setTextureReceiver: (cb: BrowserTextureReceiver) => void (textureReceiver = cb) } : {})
     },
     powerpoint: {
       pick: () => ipc.invoke(REMOTE_IPC.pptPick),

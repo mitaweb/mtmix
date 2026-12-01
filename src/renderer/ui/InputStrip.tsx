@@ -116,7 +116,21 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
     const c = thumb.current
     const comp = getCompositor()
     if (!c || !comp) return
-    return comp.registerThumb(input.id, c)
+    // Chỉ vẽ thumbnail khi ô đang nhìn thấy (cuộn ngang dải input): ô ngoài màn hình không tốn CPU/GPU.
+    let unregister: (() => void) | null = null
+    const io = new IntersectionObserver((entries) => {
+      const visible = entries[entries.length - 1]?.isIntersecting ?? false
+      if (visible && !unregister) unregister = comp.registerThumb(input.id, c)
+      else if (!visible && unregister) {
+        unregister()
+        unregister = null
+      }
+    })
+    io.observe(c)
+    return () => {
+      io.disconnect()
+      unregister?.()
+    }
   }, [input.id])
 
   const ring = isProgram ? 'ring-2 ring-program' : isPreview ? 'ring-2 ring-preview' : 'ring-1 ring-line'

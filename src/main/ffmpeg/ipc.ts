@@ -1,9 +1,10 @@
 import { mkdirSync } from 'node:fs'
 import { OUTPUT_IPC } from '../../shared/output'
-import type { OutputSettings, OutputStartResult, OutputState } from '../../shared/output'
+import type { InputInfo, OutputSettings, OutputStartResult, OutputState } from '../../shared/output'
 import { buildRecordArgs, buildRecordPath, buildStreamArgs } from './args'
 import { locateFfmpeg } from './locate'
 import { FfmpegSession } from './session'
+import { InputGate } from './sniff'
 
 /** Các phần tối thiểu của electron mà module cần (tránh import electron trực tiếp -> dễ test). */
 export interface IpcMainLike {
@@ -46,36 +47,48 @@ export function registerOutputIpc(
 
   let record: FfmpegSession | null = null
   let stream: FfmpegSession | null = null
+  // ffmpeg chỉ chạy khi đã biết codec của luồng MediaRecorder (H.264 -> copy, VP8/VP9 -> transcode).
+  // Init segment trải trên vài chunk đầu nên InputGate giữ chúng lại rồi nhả hết khi spawn xong.
+  const gates: { record: InputGate | null; stream: InputGate | null } = { record: null, stream: null }
+
+  const onChunk = (kind: 'record' | 'stream', session: FfmpegSession | null, b: Uint8Array): void => {
+    if (!session) return
+    const gate = gates[kind]
+    if (gate && gate.push(b)) return // đang giữ; gate tự spawn + ghi khi sẵn sàng
+    session.write(b)
+  }
 
   const begin = async (
     kind: 'record' | 'stream',
     statusChannel: string
   ): Promise<OutputStartResult> => {
     const current = kind === 'record' ? record : stream
-    if (current?.active) return { ok: false, error: 'Đang chạy rồi.' }
+    if (current?.active || (gates[kind] && !gates[kind]!.open)) return { ok: false, error: 'Đang chạy rồi.' }
     const settings = getSettings()
     try {
-      let args: string[]
+      let buildArgs: (input: InputInfo) => string[]
       let path: string | undefined
       let secret = ''
       if (kind === 'record') {
         mkdirSync(settings.record.folder, { recursive: true })
-        path = buildRecordPath(settings.record.folder, settings.record.fileNamePattern, new Date())
-        args = buildRecordArgs(path)
+        const out = buildRecordPath(settings.record.folder, settings.record.fileNamePattern, new Date())
+        path = out
+        buildArgs = (input) => buildRecordArgs(out, input)
       } else {
         const s = settings.stream
         if (!s.url.trim()) throw new Error('Chưa nhập URL RTMP.')
         secret = s.key
-        args = buildStreamArgs(s)
+        buildArgs = (input) => buildStreamArgs(s, input)
       }
       const ffmpegPath = await locateFfmpeg(settings.ffmpegPath)
       const session = new FfmpegSession({ ffmpegPath, secret })
       attach(session, statusChannel)
       if (kind === 'record') record = session
       else stream = session
-      session.start(args)
-      const st = session.getState()
-      if (st.status === 'error') return { ok: false, error: st.error }
+      gates[kind] = new InputGate((input, buffered) => {
+        session.start(buildArgs(input))
+        for (const c of buffered) session.write(c)
+      })
       return { ok: true, path }
     } catch (e) {
       return { ok: false, error: (e as Error).message }
@@ -84,6 +97,13 @@ export function registerOutputIpc(
 
   const finish = async (session: FfmpegSession | null): Promise<OutputState> => {
     if (!session) return { status: 'idle', logTail: [] }
+    // Dừng khi gate còn giữ chunk (ghi rất ngắn): chạy ffmpeg với những gì có để file không bị mất.
+    for (const kind of ['record', 'stream'] as const) {
+      if ((kind === 'record' ? record : stream) === session) {
+        gates[kind]?.flush()
+        gates[kind] = null
+      }
+    }
     await session.stop()
     return session.getState()
   }
@@ -94,10 +114,10 @@ export function registerOutputIpc(
   ipcMain.handle(OUTPUT_IPC.streamStop, () => finish(stream))
   ipcMain.on(OUTPUT_IPC.recordChunk, (_e, data) => {
     const b = toBytes(data)
-    if (b) record?.write(b)
+    if (b) onChunk('record', record, b)
   })
   ipcMain.on(OUTPUT_IPC.streamChunk, (_e, data) => {
     const b = toBytes(data)
-    if (b) stream?.write(b)
+    if (b) onChunk('stream', stream, b)
   })
 }
