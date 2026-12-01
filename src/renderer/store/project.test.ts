@@ -163,4 +163,25 @@ describe('project file: input kinds mở rộng', () => {
   it('bỏ loại không biết', () => {
     expect(load([{ id: 'z', kind: 'hologram' }])).toEqual([])
   })
+
+  describe('In/Out points', () => {
+    const load = (input: Record<string, unknown>) => {
+      const r = parseProject(JSON.stringify({ app: 'MTMix', version: 1, inputs: [input] }))
+      if (!r.ok) throw new Error(r.error)
+      return r.project.inputs[0] as unknown as { inSec: number; outSec: number }
+    }
+    it('defaults to 0/0 (whole file) for video and audioFile, including old projects', () => {
+      expect(load({ id: 'v', kind: 'video', name: 'V', path: 'a.mp4' })).toMatchObject({ inSec: 0, outSec: 0 })
+      expect(load({ id: 'a', kind: 'audioFile', name: 'A', path: 'a.mp3' })).toMatchObject({ inSec: 0, outSec: 0 })
+    })
+    it('round-trips valid points', () => {
+      expect(load({ id: 'v', kind: 'video', name: 'V', path: 'a.mp4', inSec: 12.5, outSec: 40 })).toMatchObject({ inSec: 12.5, outSec: 40 })
+      expect(load({ id: 'a', kind: 'audioFile', name: 'A', path: 'a.mp3', inSec: 3, outSec: 9 })).toMatchObject({ inSec: 3, outSec: 9 })
+    })
+    it('sanitizes negative, NaN-like and inverted points', () => {
+      expect(load({ id: 'v', kind: 'video', name: 'V', path: 'a.mp4', inSec: -4, outSec: 10 })).toMatchObject({ inSec: 0, outSec: 10 })
+      expect(load({ id: 'v', kind: 'video', name: 'V', path: 'a.mp4', inSec: 30, outSec: 20 })).toMatchObject({ inSec: 30, outSec: 0 })
+      expect(load({ id: 'v', kind: 'video', name: 'V', path: 'a.mp4', inSec: null, outSec: 'x' })).toMatchObject({ inSec: 0, outSec: 0 })
+    })
+  })
 })

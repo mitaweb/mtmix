@@ -14,6 +14,8 @@ export interface ShortcutDeps {
   dispatch(a: ProductionAction): void
   dispatchAudio(a: AudioAction): void
   now(): number
+  /** Tua media của input `id` theo `deltaSec` (âm = lùi). false nếu source chưa sẵn sàng / không tua được. */
+  seekBy(id: string, deltaSec: number): boolean
   ppt: { stateOf(id: string): PptLiveState | undefined; send(id: string, cmd: PptLiveCommand): void }
   project: { save(saveAs: boolean): void; open(): void; openSettings(): void }
   output: { start(kind: OutputKind): void; stop(kind: OutputKind): void; openWindow(): void; closeWindow(): void }
@@ -21,6 +23,8 @@ export interface ShortcutDeps {
 
 type Playable = Extract<InputConfig, { kind: 'video' | 'list' }>
 const isPlayable = (i: InputConfig | undefined): i is Playable => !!i && (i.kind === 'video' || i.kind === 'list')
+
+const isSeekable = (i: InputConfig | undefined): boolean => !!i && (i.kind === 'video' || i.kind === 'list' || i.kind === 'audioFile')
 
 const TIMED: Record<string, TransitionType> = { fade: 'fade', wipe: 'wipe', slide: 'slide', zoom: 'zoom' }
 
@@ -192,13 +196,17 @@ export function runBinding(b: Binding, d: ShortcutDeps): boolean {
   }
 
   // ---- Phát media / danh sách phát: mediaXxx{Program|Preview|Input}, playlistXxx{...}
-  const m = /^(media(?:Play|Pause|Toggle|Restart)|playlist(?:Next|Prev))(Program|Preview|Input)$/.exec(b.action)
+  const m = /^(media(?:Play|Pause|Toggle|Restart|Forward|Back)|playlist(?:Next|Prev))(Program|Preview|Input)$/.exec(b.action)
   if (!m) return false
   const input = m[2] === 'Program' ? byId(p.programId ?? undefined) : m[2] === 'Preview' ? byId(p.previewId ?? undefined) : bound()
   if (m[1].startsWith('playlist')) {
     if (!input || input.kind !== 'list') return false
     d.dispatch({ type: 'updateInput', id: input.id, patch: { cmd: m[1] === 'playlistNext' ? 'next' : 'prev', cmdToken: input.cmdToken + 1 } as Partial<InputConfig> })
     return true
+  }
+  if (m[1] === 'mediaForward' || m[1] === 'mediaBack') {
+    if (!input || !isSeekable(input)) return false
+    return d.seekBy(input.id, m[1] === 'mediaForward' ? value : -value)
   }
   if (!isPlayable(input)) return false
   const action = m[1] === 'mediaPlay' ? 'play' : m[1] === 'mediaPause' ? 'pause' : m[1] === 'mediaRestart' ? 'restart' : input.playing ? 'pause' : 'play'

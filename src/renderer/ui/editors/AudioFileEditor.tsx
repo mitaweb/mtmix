@@ -1,5 +1,6 @@
-import { Pause, Play, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import type { AudioFileInput } from '@shared/inputKinds2'
+import { MediaTimeline } from './MediaTimeline'
 import { Check, Field, type EditorProps, type PickFiles } from './fields'
 
 /** Tệp âm thanh (mp3, wav, aac, ogg): chọn tệp, phát/tạm dừng, lặp. */
@@ -22,14 +23,12 @@ export function AudioFileEditor({ input, patch, pickFiles }: EditorProps<AudioFi
         </div>
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn" onClick={() => patch({ playing: !input.playing })}>
-          {input.playing ? <Pause size={14} /> : <Play size={14} />} {input.playing ? 'Tạm dừng' : 'Phát'}
-        </button>
         <button className="btn" onClick={() => patch({ restartToken: input.restartToken + 1, playing: true })}>
           <RotateCcw size={14} /> Phát lại
         </button>
         <Check label="Lặp lại" checked={input.loop} onChange={(loop) => patch({ loop })} />
       </div>
+      <MediaTimeline input={input} patch={patch as (p: Record<string, unknown>) => void} />
     </div>
   )
 }

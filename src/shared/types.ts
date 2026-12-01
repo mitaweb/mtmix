@@ -47,6 +47,9 @@ export interface VideoInput extends InputBase {
   autoPause: boolean
   /** Mỗi lần lên Program phát lại từ đầu thay vì tiếp tục. */
   autoRestart: boolean
+  /** Điểm vào / Điểm ra (giây): 0 = từ đầu / tới hết. */
+  inSec: number
+  outSec: number
 }
 export type TitleLayout = 'lower-third' | 'center'
 export interface TitleInput extends InputBase {

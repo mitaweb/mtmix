@@ -128,7 +128,7 @@ function makeInputRaw(kind: InputKind, id: string, extra: Record<string, unknown
       specific = { path: '' }
       break
     case 'video':
-      specific = { path: '', loop: true, playing: false, restartToken: 0, autoPlay: true, autoPause: true, autoRestart: false }
+      specific = { path: '', loop: true, playing: false, restartToken: 0, autoPlay: true, autoPause: true, autoRestart: false, inSec: 0, outSec: 0 }
       break
     case 'title':
       specific = {

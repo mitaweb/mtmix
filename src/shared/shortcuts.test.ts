@@ -207,6 +207,20 @@ describe('action catalogue', () => {
       expect(ACTION_BY_ID[id as never], id).toBeDefined()
     }
   })
+  it('has Tua tới / Tua lùi N giây for Program, Preview and a specific input, with no default key', () => {
+    for (const t of ['Program', 'Preview', 'Input']) {
+      for (const d of ['Forward', 'Back']) {
+        const def = ACTION_BY_ID[`media${d}${t}` as never] as { group: string; value?: { def: number; min: number }; input?: boolean; label: string }
+        expect(def, `media${d}${t}`).toBeDefined()
+        expect(def.group).toBe('Phát media')
+        expect(def.value).toMatchObject({ def: 10, min: 1 })
+        expect(!!def.input).toBe(t === 'Input')
+      }
+    }
+    expect(ACTION_BY_ID.mediaForwardProgram.label).toMatch(/Tua tới/)
+    expect(ACTION_BY_ID.mediaBackPreview.label).toMatch(/Tua lùi/)
+    expect(DEFAULT_BINDINGS.some((b) => /^media(Forward|Back)/.test(b.action))).toBe(false)
+  })
   it('marks per-input actions as needing an input', () => {
     expect(ACTION_BY_ID.fadeInput.input).toBe(true)
     expect(ACTION_BY_ID.mediaPlayInput.input).toBe(true)

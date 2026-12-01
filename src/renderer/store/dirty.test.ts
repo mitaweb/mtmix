@@ -19,4 +19,10 @@ describe('marksDirty', () => {
     expect(marksDirty({ type: 'cut' } as never)).toBe(false)
     expect(marksDirty({ type: 'setPreview', id: 'a' } as never)).toBe(false)
   })
+
+  it('Điểm vào / Điểm ra là cấu hình dự án (được lưu), còn vị trí tua không đi qua store', () => {
+    expect(marksDirty({ type: 'updateInput', id: 'a', patch: { inSec: 12, outSec: 40 } } as never)).toBe(true)
+    // Source tự dừng ở Điểm ra chỉ ghi `playing: false`: runtime.
+    expect(marksDirty({ type: 'updateInput', id: 'a', patch: { playing: false } } as never)).toBe(false)
+  })
 })

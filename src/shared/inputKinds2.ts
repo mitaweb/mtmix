@@ -38,6 +38,9 @@ export interface AudioFileInput extends ExtraBase {
   loop: boolean
   playing: boolean
   restartToken: number
+  /** Điểm vào / Điểm ra (giây): 0 = từ đầu / tới hết. */
+  inSec: number
+  outSec: number
 }
 
 export interface AudioDeviceInput extends ExtraBase {
@@ -179,7 +182,7 @@ export function defaultExtraInput(kind: ExtraInputKind, id: string, name: string
     case 'list':
       return { ...base, kind, paths: [], index: 0, playing: false, loop: true, shuffle: false, autoAdvance: true, restartToken: 0, autoPlay: true, autoPause: true, autoRestart: false, cmd: 'next', cmdIndex: 0, cmdToken: 0 }
     case 'audioFile':
-      return { ...base, kind, path: '', loop: false, playing: true, restartToken: 0 }
+      return { ...base, kind, path: '', loop: false, playing: true, restartToken: 0, inSec: 0, outSec: 0 }
     case 'audioDevice':
       return { ...base, kind, deviceId: null, deviceLabel: '', echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     case 'photos':

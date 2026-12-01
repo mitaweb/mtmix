@@ -2,7 +2,8 @@ import type { InputConfig } from '@shared/types'
 import { toFileUrl } from '@shared/fileUrl'
 import type { ExtraSourceDeps } from './deps'
 import { drawMessage, fitContain } from './draw'
-import type { InputSource, Rect, SourceStatus } from './types'
+import { MediaTransport } from './mediaTransport'
+import type { InputSource, Rect, SeekableSource, SourceStatus, TimelineInfo } from './types'
 
 type VideoConfig = Extract<InputConfig, { kind: 'video' }>
 
@@ -10,12 +11,14 @@ type VideoConfig = Extract<InputConfig, { kind: 'video' }>
  * Video file. Phần tử <video> giữ `muted` cho tới khi AudioMixer nối createMediaElementSource
  * (onAudioRouted); sau đó tiếng chỉ đi qua mixer, không bao giờ ra loa trực tiếp.
  */
-export class VideoSource implements InputSource {
+export class VideoSource implements InputSource, SeekableSource {
   status: SourceStatus = 'loading'
   readonly video = document.createElement('video')
   private path: string
   private restartToken: number
   private playing: boolean
+  private readonly transport: MediaTransport
+  private started = false
 
   constructor(
     readonly id: string,
@@ -30,15 +33,22 @@ export class VideoSource implements InputSource {
     v.muted = true
     v.playsInline = true
     v.preload = 'auto'
-    v.loop = config.loop
+    this.transport = new MediaTransport(v, { onStop: () => this.stopped() })
+    this.transport.setWindow(config.inSec ?? 0, config.outSec ?? 0, config.loop)
     v.onloadeddata = () => {
       this.status = 'ready'
+      // Có Điểm vào: bắt đầu từ đó (chỉ lần nạp đầu).
+      if (!this.started) {
+        this.started = true
+        if (this.transport.windowStart > 0) this.transport.restart()
+      }
     }
     v.onerror = () => {
       this.status = 'error'
     }
     // Hết video (không lặp): đứng ở khung cuối, nút trên ô input quay về "Phát".
     v.onended = () => {
+      if (this.transport.handleEnded()) return
       this.playing = false
       this.deps.patchInput?.(this.id, { playing: false })
     }
@@ -48,6 +58,19 @@ export class VideoSource implements InputSource {
     } else {
       this.status = 'error'
     }
+  }
+
+  private stopped(): void {
+    this.playing = false
+    this.deps.patchInput?.(this.id, { playing: false })
+  }
+
+  getTimeline(): TimelineInfo | null {
+    return this.transport.info()
+  }
+
+  seek(sec: number, opts?: { fast?: boolean }): void {
+    this.transport.seek(sec, opts)
   }
 
   /** Số giây còn lại; null khi chưa biết thời lượng. */
@@ -66,6 +89,7 @@ export class VideoSource implements InputSource {
 
   draw(ctx: CanvasRenderingContext2D, rect: Rect, alpha: number): void {
     const v = this.video
+    this.transport.tick()
     if (this.status !== 'ready' || v.videoWidth === 0) {
       drawMessage(ctx, rect, this.status === 'error' ? 'Không mở được video' : 'Đang tải…', alpha, this.status === 'error' ? 'error' : 'info')
       return
@@ -80,16 +104,18 @@ export class VideoSource implements InputSource {
   update(config: InputConfig): boolean {
     if (config.kind !== 'video' || config.path !== this.path) return false
     const v = this.video
-    v.loop = config.loop
+    this.transport.setWindow(config.inSec ?? 0, config.outSec ?? 0, config.loop)
     if (config.restartToken !== this.restartToken) {
       this.restartToken = config.restartToken
-      v.currentTime = 0
+      this.transport.restart()
       this.playing = true
       void v.play().catch(() => undefined)
     } else if (config.playing !== this.playing) {
       this.playing = config.playing
-      if (config.playing) void v.play().catch(() => undefined)
-      else v.pause()
+      if (config.playing) {
+        this.transport.beforePlay()
+        void v.play().catch(() => undefined)
+      } else v.pause()
     }
     return true
   }
@@ -99,6 +125,7 @@ export class VideoSource implements InputSource {
     v.onloadeddata = null
     v.onerror = null
     v.onended = null
+    this.transport.dispose()
     v.pause()
     v.removeAttribute('src')
     v.load()

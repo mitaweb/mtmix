@@ -8,6 +8,7 @@ export type ActionId =
   | 'previewN' | 'cutN' | 'fadeN' | 'previewInput' | 'cutInput' | 'fadeInput'
   | 'overlayToggle' | 'overlayOn' | 'overlayOff' | 'overlayInputToggle' | 'overlayInputOn' | 'overlayInputOff'
   | `media${'Play' | 'Pause' | 'Toggle' | 'Restart'}${Target}`
+  | `media${'Forward' | 'Back'}${Target}`
   | `playlist${'Next' | 'Prev'}${Target}`
   | 'pptNext' | 'pptPrev' | 'pptFirst' | 'pptLast' | 'pptBlack'
   | 'masterMuteToggle' | 'masterMute' | 'masterUnmute' | 'inputMuteToggle' | 'inputMute' | 'inputUnmute' | 'masterVolUp' | 'masterVolDown'
@@ -68,6 +69,7 @@ export interface ActionDef {
 
 const INPUT_NO: ValueSpec = { label: 'Số thứ tự input', min: 1, max: 99, def: 1 }
 const CHANNEL: ValueSpec = { label: 'Kênh overlay', min: 1, max: 4, def: 1 }
+const SECONDS: ValueSpec = { label: 'Số giây', min: 1, max: 600, def: 10 }
 const DB_STEP: ValueSpec = { label: 'Bước (dB)', min: 1, max: 12, def: 3 }
 
 const defs: ActionDef[] = []
@@ -117,6 +119,16 @@ const add = (id: ActionId, group: ActionGroup, label: string, extra: Partial<Act
     for (const [v, text] of verbs) {
       add(`media${v}${t}` as ActionId, g, `${text} input ${where[t]}`, t === 'Input' ? { input: true, tpl: `${text} input “{input}”` } : {})
     }
+  }
+  for (const t of ['Program', 'Preview', 'Input'] as const) {
+    add(`mediaForward${t}` as ActionId, g, `Tua tới N giây input ${where[t]}`, {
+      value: SECONDS,
+      ...(t === 'Input' ? { input: true, tpl: 'Tua tới {value} giây input “{input}”' } : { tpl: `Tua tới {value} giây input ${where[t]}` })
+    })
+    add(`mediaBack${t}` as ActionId, g, `Tua lùi N giây input ${where[t]}`, {
+      value: SECONDS,
+      ...(t === 'Input' ? { input: true, tpl: 'Tua lùi {value} giây input “{input}”' } : { tpl: `Tua lùi {value} giây input ${where[t]}` })
+    })
   }
   for (const t of ['Program', 'Preview', 'Input'] as const) {
     add(`playlistNext${t}` as ActionId, g, `Bài tiếp theo (danh sách phát) ${where[t]}`, t === 'Input' ? { input: true, tpl: 'Bài tiếp theo của “{input}”' } : {})

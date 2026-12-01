@@ -2,6 +2,7 @@ import { Music, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-rea
 import type { ListInput } from '@shared/inputKinds2'
 import { FileListEditor } from './FileListEditor'
 import { Check, type EditorProps, type PickFiles } from './fields'
+import { MediaTimeline } from './MediaTimeline'
 import { PlaybackOptions } from './PlaybackOptions'
 
 /** Danh sách phát: thêm/sắp xếp tệp, Trước/Sau/nhảy tới mục, tự chuyển, lặp, xáo. */
@@ -45,6 +46,7 @@ export function ListEditor({ input, patch, pickFiles }: EditorProps<ListInput> &
         </button>
         <span className="ml-auto text-[12px] tabular-nums text-mute">{empty ? '—' : `Mục ${Math.min(input.index, input.paths.length - 1) + 1}/${input.paths.length}`}</span>
       </div>
+      {!empty && <MediaTimeline input={input} patch={patch as (p: Record<string, unknown>) => void} showPlay={false} />}
       <div className="flex flex-wrap gap-x-5 gap-y-1">
         <Check label="Tự chuyển mục khi hết" checked={input.autoAdvance} onChange={(autoAdvance) => patch({ autoAdvance })} />
         <Check label="Lặp lại danh sách" checked={input.loop} onChange={(loop) => patch({ loop })} />
