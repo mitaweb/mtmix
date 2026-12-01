@@ -22,6 +22,9 @@ export const TARGET_FPS = 30
  */
 export const RENDER_FPS_CAP = 60
 const PREVIEW_INTERVAL_MS = 1000 / TARGET_FPS
+/** rAF im lâu hơn mức này (cửa sổ thu nhỏ / bị che) thì nhịp Worker vẽ thay. */
+const RAF_STALL_MS = 50
+const TICKER_MS = 10
 export const OVERLAY_FADE_MS = 300
 const THUMB_INTERVAL_MS = 200
 const FPS_REPORT_MS = 500
@@ -44,6 +47,8 @@ export class Compositor {
   private lastTick = 0
   private lastThumbs = 0
   private lastPreview = 0
+  private lastRafAt = 0
+  private ticker: Worker | null = null
   private fpsFrames = 0
   private fpsSince = 0
 
@@ -118,11 +123,13 @@ export class Compositor {
     this.fpsSince = t
     this.fpsFrames = 0
     this.raf = requestAnimationFrame(this.loop)
+    this.startTicker()
   }
 
   stop(): void {
     this.running = false
     cancelAnimationFrame(this.raf)
+    this.stopTicker()
   }
 
   dispose(): void {
@@ -135,6 +142,39 @@ export class Compositor {
   private loop = (now: number): void => {
     if (!this.running) return
     this.raf = requestAnimationFrame(this.loop)
+    this.lastRafAt = performance.now()
+    this.frame(now)
+  }
+
+  /**
+   * Nhịp dự phòng chạy trong Web Worker (không bị Chromium dừng): khi cửa sổ bị thu nhỏ, rAF ngừng hẳn
+   * nên Program đứng hình và bản ghi / stream nhận 0 khung/giây. Worker gõ nhịp đều; chỉ vẽ khi rAF đã im > 50 ms.
+   */
+  private startTicker(): void {
+    if (this.ticker) return
+    try {
+      const src = 'let h=0;onmessage=(e)=>{clearInterval(h);if(e.data>0)h=setInterval(()=>postMessage(0),e.data)}'
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))
+      this.ticker = new Worker(url)
+      URL.revokeObjectURL(url)
+      this.ticker.onmessage = () => {
+        if (!this.running) return
+        const now = performance.now()
+        if (now - this.lastRafAt > RAF_STALL_MS) this.frame(now)
+      }
+      // Gõ dày (10 ms) vì bộ hẹn giờ Windows ~15,6 ms làm nhịp 33 ms lệch còn ~25 fps; frame() tự giới hạn tần số vẽ.
+      this.ticker.postMessage(TICKER_MS)
+    } catch {
+      this.ticker = null // môi trường không có Worker (test): chỉ dùng rAF
+    }
+  }
+
+  private stopTicker(): void {
+    this.ticker?.terminate()
+    this.ticker = null
+  }
+
+  private frame(now: number): void {
     const interval = 1000 / RENDER_FPS_CAP
     const elapsed = now - this.lastFrame
     if (elapsed < interval - 1.5) return

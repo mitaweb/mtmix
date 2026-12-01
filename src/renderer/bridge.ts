@@ -24,7 +24,8 @@ const noRemote: RemoteInputsApi = {
     update: async () => undefined,
     stop: async () => undefined,
     reload: async () => undefined,
-    interact: async () => undefined
+    interact: async () => undefined,
+    pickHtml: async () => null
   },
   powerpoint: {
     pick: async () => null,

@@ -49,6 +49,16 @@ export function registerRemoteInputIpc(deps: RemoteInputDeps): () => Promise<voi
   ipcMain.handle(REMOTE_IPC.browserStop, (_e, id: string) => browsers.stop(String(id)))
   ipcMain.handle(REMOTE_IPC.browserReload, (_e, id: string) => browsers.reload(String(id)))
   ipcMain.handle(REMOTE_IPC.browserInteract, (_e, id: string) => browsers.interact(String(id)))
+  ipcMain.handle(REMOTE_IPC.browserPickHtml, async (): Promise<string | null> => {
+    const win = deps.getWindow()
+    const opts = {
+      title: 'Chọn tệp HTML',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Trang HTML', extensions: ['html', 'htm'] }]
+    }
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
   ipcMain.handle(REMOTE_IPC.browserAudioArm, (e, id: string) => browsers.armAudio(String(id), e.sender))
 
   ipcMain.handle(REMOTE_IPC.pptPick, async (): Promise<string | null> => {
