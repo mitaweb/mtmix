@@ -52,6 +52,18 @@ export function StatusBar() {
           {toast}
         </span>
       )}
+      <span className="truncate" title="Phát triển bởi MT DIGITAL">
+        Phát triển bởi <span className="font-semibold text-ink">MT DIGITAL</span>
+        {' - '}
+        <a className="hover:text-ink hover:underline" href="https://mtdigital.vn" target="_blank" rel="noreferrer">
+          mtdigital.vn
+        </a>
+        {' - '}
+        <a className="hover:text-ink hover:underline" href="https://zalo.me/0929988181" target="_blank" rel="noreferrer">
+          Zalo 0929.98.81.81
+        </a>
+        {' - Marketing + Viết phần mềm'}
+      </span>
     </div>
   )
 }
