@@ -112,6 +112,14 @@ describe('project file: input kinds mở rộng', () => {
     expect(load([{ ...legacy, mode: 'weird' }])[0].mode).toBe('live')
   })
 
+  it('browser: giữ đường dẫn tệp HTML và autoReload; tệp cũ không có autoReload mặc định bật', () => {
+    const path = 'C:\\Đồ hoạ\\bảng điểm.html'
+    const b = makeInput('browser', 'b', { url: path, autoReload: false })
+    expect(load([b])[0]).toMatchObject({ url: path, autoReload: false })
+    const { autoReload: _a, ...legacy } = b as unknown as Record<string, unknown>
+    expect(load([legacy])[0]).toMatchObject({ url: path, autoReload: true })
+  })
+
   it('luôn tắt cờ đang chạy và reset cmdIndex khi nạp', () => {
     const d = (t: string, extra: object) => ({ id: t, name: t, kind: 'titleTemplate', template: t, ...extra })
     const out = load([

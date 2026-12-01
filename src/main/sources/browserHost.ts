@@ -1,6 +1,17 @@
 import { BrowserWindow, MessageChannelMain, type MessagePortMain, type NativeImage, type Session, type WebContents } from 'electron'
-import { REMOTE_IPC, type BrowserAckMsg, type BrowserFrameMsg, type BrowserInput, type BrowserStatusMsg, type StartResult } from '../../shared/remoteInputs'
-import { buildInjectedCss, normalizeBrowserInput, validateBrowserUrl } from './browserConfig'
+import { statSync, watch, type FSWatcher } from 'node:fs'
+import { win32 } from 'node:path'
+import {
+  browserAutoReload,
+  REMOTE_IPC,
+  type BrowserAckMsg,
+  type BrowserFrameMsg,
+  type BrowserInput,
+  type BrowserStatusMsg,
+  type StartResult
+} from '../../shared/remoteInputs'
+import { buildInjectedCss, isNavigationAllowed, normalizeBrowserInput, validateBrowserUrl } from './browserConfig'
+import { BROWSER_WATCH_DEBOUNCE_MS, createDebouncer, shouldIgnoreChange } from './browserWatch'
 import { PendingCapture } from './browserAudio'
 import { decideFrame, type FramePolicyState, type Rect } from './frameDrop'
 
@@ -17,6 +28,9 @@ interface Entry {
   frameW: number
   frameH: number
   closed: boolean
+  /** Thư mục của tệp HTML cục bộ (gốc khoá điều hướng file:); null với trang http(s). */
+  rootDir: string | null
+  stopWatch: (() => void) | null
 }
 
 const partitionOf = (id: string): string => `persist:mtmix-browser-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`
@@ -28,13 +42,24 @@ function lockDown(ses: Session): void {
   ses.on('will-download', (e) => e.preventDefault())
 }
 
-function lockDownContents(wc: WebContents): void {
+/** Khoá điều hướng: http(s) + (với input tệp cục bộ) file: trong cây thư mục của tệp đã chọn. Mở cửa sổ mới luôn bị chặn. */
+function lockDownContents(wc: WebContents, getRoot: () => string | null): void {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   const guard = (e: { preventDefault(): void }, url: string): void => {
-    if (!/^https?:/i.test(url)) e.preventDefault()
+    if (!isNavigationAllowed(url, getRoot())) e.preventDefault()
   }
   wc.on('will-navigate', guard)
   wc.on('will-redirect', guard)
+  wc.on('will-frame-navigate', (e) => guard(e, e.url)) // cả khung con (iframe)
+}
+
+/** Kiểm tra tệp cục bộ tồn tại và là tệp thường; trả thông báo lỗi tiếng Việt nếu không. */
+function checkLocalFile(path: string): string | null {
+  try {
+    return statSync(path).isFile() ? null : 'Đường dẫn là thư mục, không phải tệp .html.'
+  } catch {
+    return `Không tìm thấy tệp HTML: ${path}`
+  }
 }
 
 const SANDBOX_PREFS = {
@@ -63,6 +88,10 @@ export class BrowserHost {
   async start(config: BrowserInput, renderer: WebContents): Promise<StartResult> {
     const url = validateBrowserUrl(config.url)
     if (!url.ok) return { ok: false, error: url.error }
+    if (url.local) {
+      const err = checkLocalFile(url.local.path)
+      if (err) return { ok: false, error: err }
+    }
     this.stop(config.id)
     const cfg = normalizeBrowserInput(config)
 
@@ -83,7 +112,7 @@ export class BrowserHost {
     win.setContentSize(cfg.width, cfg.height)
     const wc = win.webContents
     lockDown(wc.session)
-    lockDownContents(wc)
+    lockDownContents(wc, () => entry.rootDir)
     wc.setAudioMuted(true)
     wc.setFrameRate(cfg.fps)
 
@@ -98,7 +127,9 @@ export class BrowserHost {
       lastImage: null,
       frameW: 0,
       frameH: 0,
-      closed: false
+      closed: false,
+      rootDir: url.local?.dir ?? null,
+      stopWatch: null
     }
     this.entries.set(cfg.id, entry)
 
@@ -118,19 +149,26 @@ export class BrowserHost {
     status({ type: 'status', status: 'loading' })
 
     wc.on('paint', (_e, dirty, image) => this.onPaint(entry, dirty, image))
-    wc.on('did-start-loading', () => status({ type: 'status', status: 'loading' }))
+    wc.on('did-start-loading', () => {
+      entry.cssKey = null // điều hướng/tải lại xoá CSS đã chèn: khoá cũ không còn hiệu lực
+      status({ type: 'status', status: 'loading' })
+    })
     wc.on('did-finish-load', () => {
       void this.applyCss(entry)
       status({ type: 'status', status: 'ready' })
     })
     wc.on('dom-ready', () => void this.applyCss(entry))
     wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
-      if (isMainFrame && code !== -3) status({ type: 'status', status: 'error', message: `Không tải được trang (${desc || code}).` })
+      if (!isMainFrame || code === -3) return
+      const message = entry.rootDir && code === -6 ? 'Không tìm thấy tệp HTML (có thể đã bị xoá hoặc đổi tên).' : `Không tải được trang (${desc || code}).`
+      status({ type: 'status', status: 'error', message })
     })
     wc.on('render-process-gone', () => status({ type: 'status', status: 'error', message: 'Tiến trình trang web đã dừng bất ngờ.' }))
     win.on('closed', () => {
       entry.closed = true
     })
+
+    if (entry.rootDir && browserAutoReload(cfg)) this.startWatch(entry)
 
     try {
       await wc.loadURL(url.url)
@@ -141,12 +179,15 @@ export class BrowserHost {
     return { ok: true }
   }
 
-  /** Áp thay đổi không cần tạo lại cửa sổ: fps và CSS. */
+  /** Áp thay đổi không cần tạo lại cửa sổ: fps, CSS và tự tải lại khi tệp đổi. */
   async update(config: BrowserInput): Promise<void> {
     const e = this.entries.get(config.id)
     if (!e || e.closed) return
     const cfg = normalizeBrowserInput(config)
-    e.config = { ...e.config, fps: cfg.fps, css: cfg.css }
+    e.config = { ...e.config, fps: cfg.fps, css: cfg.css, autoReload: cfg.autoReload }
+    const wantWatch = !!e.rootDir && browserAutoReload(e.config)
+    if (wantWatch && !e.stopWatch) this.startWatch(e)
+    else if (!wantWatch) this.stopWatch(e)
     e.policy.minIntervalMs = this.interval(cfg.fps)
     e.win.webContents.setFrameRate(cfg.fps)
     await this.applyCss(e)
@@ -174,7 +215,7 @@ export class BrowserHost {
       webPreferences: { ...SANDBOX_PREFS, partition: partitionOf(id) }
     })
     lockDown(w.webContents.session)
-    lockDownContents(w.webContents)
+    lockDownContents(w.webContents, () => e.rootDir)
     w.webContents.setAudioMuted(true)
     this.interactWindows.set(id, w)
     w.on('closed', () => {
@@ -220,6 +261,7 @@ export class BrowserHost {
     if (!e) return
     this.entries.delete(id)
     e.closed = true
+    this.stopWatch(e)
     e.lastImage = null
     try {
       e.port.close()
@@ -236,6 +278,40 @@ export class BrowserHost {
   // ------------------------------------------------------------------ nội bộ
   private interval(fps: number): number {
     return Math.max(1, Math.floor(1000 / fps) - 3) // dư địa cho jitter của paint
+  }
+
+  /**
+   * Theo dõi thư mục của tệp HTML (đệ quy: css/, img/…) và tải lại trang sau 300 ms yên lặng.
+   * Ổ đĩa gốc (C:\) chỉ theo dõi một cấp để khỏi quét cả ổ.
+   */
+  private startWatch(e: Entry): void {
+    this.stopWatch(e)
+    const dir = e.rootDir
+    if (!dir) return
+    const debounced = createDebouncer(() => {
+      if (!e.closed && !e.win.isDestroyed()) e.win.webContents.reloadIgnoringCache()
+    }, BROWSER_WATCH_DEBOUNCE_MS)
+    let w: FSWatcher
+    try {
+      const isRoot = win32.parse(dir).root.toLowerCase() === dir.toLowerCase()
+      w = watch(dir, { recursive: !isRoot, persistent: false }, (_type, name) => {
+        if (!shouldIgnoreChange(name?.toString())) debounced.trigger()
+      })
+    } catch {
+      return // thư mục không theo dõi được (quyền, ổ mạng): vẫn có nút "Tải lại trang"
+    }
+    const close = (): void => {
+      debounced.cancel()
+      w.close()
+      if (e.stopWatch === close) e.stopWatch = null
+    }
+    w.on('error', close)
+    e.stopWatch = close
+  }
+
+  private stopWatch(e: Entry): void {
+    e.stopWatch?.()
+    e.stopWatch = null
   }
 
   private async applyCss(e: Entry): Promise<void> {

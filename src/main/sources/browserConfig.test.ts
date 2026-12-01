@@ -8,7 +8,7 @@ describe('validateBrowserUrl', () => {
     expect(validateBrowserUrl('  http://localhost:3000  ')).toEqual({ ok: true, url: 'http://localhost:3000/' })
   })
   it('từ chối scheme khác, rỗng, URL hỏng', () => {
-    for (const u of ['', 'file:///c:/x.html', 'javascript:alert(1)', 'data:text/html,hi', 'ftp://x', 'not a url', 'chrome://gpu']) {
+    for (const u of ['', 'javascript:alert(1)', 'data:text/html,hi', 'ftp://x', 'not a url', 'chrome://gpu']) {
       expect(validateBrowserUrl(u).ok).toBe(false)
     }
   })

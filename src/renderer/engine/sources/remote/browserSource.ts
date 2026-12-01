@@ -1,5 +1,5 @@
 import type { InputConfig } from '@shared/types'
-import { BROWSER_PORT_MESSAGE, type BrowserFrameMsg, type BrowserInput, type BrowserPortMsg, type BrowserStatusMsg } from '@shared/remoteInputs'
+import { BROWSER_PORT_MESSAGE, browserAutoReload, type BrowserFrameMsg, type BrowserInput, type BrowserPortMsg, type BrowserStatusMsg } from '@shared/remoteInputs'
 import { drawMessage, fitContain } from '../draw'
 import type { InputSource, Rect, SourceStatus } from '../types'
 import { acquireBrowserAudio, MAX_AUDIO_ATTEMPTS, retryDelayMs } from './audioCapture'
@@ -148,7 +148,7 @@ export class BrowserSource implements InputSource {
   update(config: InputConfig): boolean {
     const c = config as unknown as BrowserInput
     if (c.kind !== 'browser' || browserSurfaceKey(c) !== browserSurfaceKey(this.config)) return false
-    const changed = c.css !== this.config.css || c.fps !== this.config.fps
+    const changed = c.css !== this.config.css || c.fps !== this.config.fps || browserAutoReload(c) !== browserAutoReload(this.config)
     this.config = c
     if (changed) void remoteApi()?.browser.update(c)
     return true

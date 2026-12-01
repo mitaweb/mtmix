@@ -71,7 +71,14 @@ export interface BrowserInput extends RemoteInputBase {
   fps: number
   transparent: boolean
   css: string
+  /** Chỉ dùng khi `url` là tệp HTML cục bộ: tự tải lại khi tệp/tài nguyên cạnh nó thay đổi. Thiếu = bật. */
+  autoReload?: boolean
 }
+
+/** `url` có phải tệp cục bộ (URL file:// hoặc đường dẫn Windows C:\… / \\máy\…) — chỉ để UI quyết định hiện tuỳ chọn; main mới là nơi kiểm tra thật. */
+export const isLocalFileUrl = (url: string): boolean => /^\s*["']?(?:file:|[a-zA-Z]:[\\/]|\\\\)/i.test(url)
+/** Tự tải lại khi tệp đổi: mặc định bật (với input tệp cục bộ). */
+export const browserAutoReload = (c: Pick<BrowserInput, 'url' | 'autoReload'>): boolean => isLocalFileUrl(c.url) && c.autoReload !== false
 
 /** Cổng khung hình: main gửi qua MessagePort, renderer trả ack. */
 export interface BrowserFrameMsg {
@@ -151,6 +158,8 @@ export const REMOTE_IPC = {
   browserStop: 'remote:browser:stop',
   browserReload: 'remote:browser:reload',
   browserInteract: 'remote:browser:interact',
+  /** renderer -> main: hộp thoại chọn tệp .html/.htm, trả đường dẫn hoặc null. */
+  browserPickHtml: 'remote:browser:pick-html',
   /** renderer -> main: báo input sắp gọi getDisplayMedia để lấy âm thanh trang (xem main/sources/browserAudio.ts). */
   browserAudioArm: 'remote:browser:audio-arm',
   /** main -> renderer: kèm MessagePort (e.ports[0]) để nhận khung hình. */
@@ -184,6 +193,8 @@ export interface RemoteInputsApi {
     reload(id: string): Promise<void>
     /** Mở cùng trang trong cửa sổ thường để thao tác (đăng nhập, bấm nút…). */
     interact(id: string): Promise<void>
+    /** Hộp thoại chọn tệp HTML cục bộ (.html/.htm). null nếu huỷ. */
+    pickHtml(): Promise<string | null>
     /** Cho phép đúng một lời gọi getDisplayMedia kế tiếp nhận âm thanh của trang này. */
     armAudio?(id: string): Promise<StartResult>
   }
@@ -234,7 +245,8 @@ export function defaultBrowserInput(id: string, name = 'Trình duyệt web'): Br
     height: 1080,
     fps: 30,
     transparent: false,
-    css: ''
+    css: '',
+    autoReload: true
   }
 }
 
@@ -349,6 +361,7 @@ export function createRemoteInputsApi(
       stop: (id) => ipc.invoke(REMOTE_IPC.browserStop, id),
       reload: (id) => ipc.invoke(REMOTE_IPC.browserReload, id),
       interact: (id) => ipc.invoke(REMOTE_IPC.browserInteract, id),
+      pickHtml: () => ipc.invoke(REMOTE_IPC.browserPickHtml),
       armAudio: (id) => ipc.invoke(REMOTE_IPC.browserAudioArm, id)
     },
     powerpoint: {
