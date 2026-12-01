@@ -125,7 +125,14 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('before-quit', () => void disposeRemote())
+// Chờ (tối đa 8 giây) ffmpeg/PowerPoint dọn dẹp xong rồi mới thoát: để PowerPoint ta đã mở được đóng gọn gàng.
+let remoteDisposed = false
+app.on('before-quit', (e) => {
+  if (remoteDisposed) return
+  remoteDisposed = true
+  e.preventDefault()
+  void Promise.race([disposeRemote().catch(() => undefined), new Promise<void>((r) => setTimeout(r, 8000))]).finally(() => app.quit())
+})
 
 app.on('window-all-closed', () => {
   app.quit()

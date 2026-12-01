@@ -1,6 +1,7 @@
 // Kiểu dùng chung cho các input "từ xa": Luồng mạng, Trình duyệt web, PowerPoint.
 // Chỉ chứa kiểu + hằng số (không import electron / DOM) để main, preload và renderer cùng dùng.
 
+import type { PptLiveCommand, PptLiveState } from './pptLive'
 import type { InputAudio } from './types'
 
 export type RemoteInputKind = 'stream' | 'browser' | 'powerpoint'
@@ -105,13 +106,24 @@ export interface BrowserPortMsg {
 }
 
 // ----------------------------------------------------------------- PowerPoint
+/** live = trình chiếu PowerPoint thật (giữ hiệu ứng, chuyển cảnh, video); static = xuất ảnh PNG từng slide. */
+export type PowerPointMode = 'live' | 'static'
+/** Tệp cũ chưa có `mode` được coi là live. */
+export const pptMode = (c: { mode?: PowerPointMode }): PowerPointMode => (c.mode === 'static' ? 'static' : 'live')
+
 export interface PowerPointInput extends RemoteInputBase {
   kind: 'powerpoint'
   path: string
-  /** Chỉ số slide hiện tại (bắt đầu từ 0). */
+  mode?: PowerPointMode
+  /** Chỉ số slide hiện tại (bắt đầu từ 0). Live: slide đang chiếu gần nhất (chỉ để nhớ, không tự chiếu khi mở dự án). */
   slide: number
   /** Thời gian crossfade khi đổi slide (ms). 0 = cắt thẳng. */
   fadeMs: number
+}
+
+export interface PptLiveFrame {
+  id: string
+  data: Uint8Array
 }
 
 export interface PptExportResult {
@@ -144,7 +156,12 @@ export const REMOTE_IPC = {
   /** main -> renderer: kèm MessagePort (e.ports[0]) để nhận khung hình. */
   browserPort: 'remote:browser:port',
   pptPick: 'remote:ppt:pick',
-  pptExport: 'remote:ppt:export'
+  pptExport: 'remote:ppt:export',
+  pptLiveStart: 'remote:ppt:live:start',
+  pptLiveCommand: 'remote:ppt:live:command',
+  pptLiveStop: 'remote:ppt:live:stop',
+  pptLiveFrame: 'remote:ppt:live:frame',
+  pptLiveState: 'remote:ppt:live:state'
 } as const
 
 export interface StartResult {
@@ -173,6 +190,15 @@ export interface RemoteInputsApi {
   powerpoint: {
     pick(): Promise<string | null>
     export(path: string): Promise<PptExportResult>
+    /** Trình chiếu PowerPoint thật (điều khiển PowerPoint qua COM, quay cửa sổ trình chiếu). */
+    live: {
+      start(id: string, path: string, slide?: number): Promise<StartResult>
+      command(id: string, cmd: PptLiveCommand): Promise<void>
+      stop(id: string): Promise<void>
+      /** Khung hình (JPEG) của cửa sổ trình chiếu do main quay bằng ffmpeg gfxcapture. */
+      onFrame(cb: (frame: PptLiveFrame) => void): () => void
+      onState(cb: (state: PptLiveState) => void): () => void
+    }
   }
 }
 
@@ -213,7 +239,7 @@ export function defaultBrowserInput(id: string, name = 'Trình duyệt web'): Br
 }
 
 export function defaultPowerPointInput(id: string, name = 'PowerPoint'): PowerPointInput {
-  return { id, name, kind: 'powerpoint', audio: { gainDb: 0, muted: false, followVideo: false }, path: '', slide: 0, fadeMs: 400 }
+  return { id, name, kind: 'powerpoint', audio: { gainDb: 0, muted: false, followVideo: false }, path: '', mode: 'live', slide: 0, fadeMs: 400 }
 }
 
 export function defaultRemoteInput(kind: RemoteInputKind, id: string): RemoteInputConfig {
@@ -327,7 +353,14 @@ export function createRemoteInputsApi(
     },
     powerpoint: {
       pick: () => ipc.invoke(REMOTE_IPC.pptPick),
-      export: (path) => ipc.invoke(REMOTE_IPC.pptExport, path)
+      export: (path) => ipc.invoke(REMOTE_IPC.pptExport, path),
+      live: {
+        start: (id, path, slide) => ipc.invoke(REMOTE_IPC.pptLiveStart, id, path, slide),
+        command: (id, cmd) => ipc.invoke(REMOTE_IPC.pptLiveCommand, id, cmd),
+        stop: (id) => ipc.invoke(REMOTE_IPC.pptLiveStop, id),
+        onFrame: (cb) => subscribe(REMOTE_IPC.pptLiveFrame, cb),
+        onState: (cb) => subscribe(REMOTE_IPC.pptLiveState, cb)
+      }
     }
   }
 }

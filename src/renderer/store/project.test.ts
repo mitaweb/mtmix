@@ -104,6 +104,14 @@ describe('project file: input kinds mở rộng', () => {
     expect(out[4].tone).toBe(true)
   })
 
+  it('powerpoint: nhớ path + mode + slide; tệp cũ (không có mode) và mode lạ về live', () => {
+    const base = makeInput('powerpoint', 'p', { path: 'deck.pptx', slide: 4, mode: 'static' })
+    expect(load([base])[0]).toMatchObject({ path: 'deck.pptx', slide: 4, mode: 'static' })
+    const { mode: _m, ...legacy } = base as unknown as Record<string, unknown>
+    expect(load([legacy])[0].mode).toBe('live')
+    expect(load([{ ...legacy, mode: 'weird' }])[0].mode).toBe('live')
+  })
+
   it('luôn tắt cờ đang chạy và reset cmdIndex khi nạp', () => {
     const d = (t: string, extra: object) => ({ id: t, name: t, kind: 'titleTemplate', template: t, ...extra })
     const out = load([

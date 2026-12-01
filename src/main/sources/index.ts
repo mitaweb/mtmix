@@ -2,7 +2,10 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { REMOTE_IPC, type BrowserInput, type PptExportResult, type StreamInput } from '../../shared/remoteInputs'
 import { BrowserHost } from './browserHost'
+import type { PptLiveCommand } from '../../shared/pptLive'
 import { exportSlides, PPT_EXTENSIONS } from './pptExport'
+import { PptCapture } from './pptCapture'
+import { PptLiveHost } from './pptLive'
 import { StreamHost } from './streamHost'
 
 export interface RemoteInputDeps {
@@ -24,6 +27,18 @@ export function registerRemoteInputIpc(deps: RemoteInputDeps): () => Promise<voi
   }
   const streams = new StreamHost({ send: sendToWindow, getFfmpegPath: deps.getFfmpegPath })
   const browsers = new BrowserHost()
+  const capture = new PptCapture({
+    sendFrame: (id, data) => sendToWindow(REMOTE_IPC.pptLiveFrame, { id, data }),
+    getFfmpegPath: deps.getFfmpegPath,
+    nudge: (id) => ppt.command(id, { cmd: 'nudge' })
+  })
+  const ppt = new PptLiveHost({
+    send: (state) => {
+      capture.sync(state)
+      sendToWindow(REMOTE_IPC.pptLiveState, state)
+    },
+    scriptPath: join(app.getPath('userData'), 'ppt-live.ps1')
+  })
   const cacheDir = deps.pptCacheDir ?? join(app.getPath('userData'), 'ppt-cache')
 
   ipcMain.handle(REMOTE_IPC.streamStart, (_e, config: StreamInput) => streams.start(config))
@@ -48,7 +63,18 @@ export function registerRemoteInputIpc(deps: RemoteInputDeps): () => Promise<voi
   })
   ipcMain.handle(REMOTE_IPC.pptExport, (_e, path: string): Promise<PptExportResult> => exportSlides(String(path), cacheDir))
 
+  ipcMain.handle(REMOTE_IPC.pptLiveStart, async (_e, id: string, path: string, slide?: number) => {
+    const r = await ppt.start(String(id), String(path), typeof slide === 'number' ? slide : 1)
+    // PowerPoint vừa lấy tiêu điểm khi bắt đầu chiếu: trả tiêu điểm (phím clicker, Space...) về MTMix.
+    const win = deps.getWindow()
+    if (r.ok && win && !win.isDestroyed()) win.focus()
+    return r
+  })
+  ipcMain.handle(REMOTE_IPC.pptLiveCommand, (_e, id: string, cmd: PptLiveCommand) => ppt.command(String(id), cmd))
+  ipcMain.handle(REMOTE_IPC.pptLiveStop, (_e, id: string) => ppt.stop(String(id)))
   return async () => {
+    capture.stopAll()
+    await ppt.stopAll()
     browsers.stopAll()
     await streams.stopAll()
   }

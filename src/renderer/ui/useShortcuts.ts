@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import { pickPptTarget, planKeyAction, routePptKey } from '@shared/pptLive'
+import { getPptLiveState, pptLiveSend, setPptSlidePersist } from '../engine/sources/remote/pptLiveBus'
 import { nowMs, useStore } from '../store/useStore'
 
 function isTextTarget(t: EventTarget | null): boolean {
@@ -8,6 +10,12 @@ function isTextTarget(t: EventTarget | null): boolean {
 
 /** Phím tắt toàn cục (xem SPEC mục 9). */
 export function useShortcuts(): void {
+  // Nhớ slide PowerPoint trực tiếp gần nhất vào dự án (không tự chiếu khi mở lại).
+  useEffect(() => {
+    setPptSlidePersist((id, slide) => useStore.getState().dispatch({ type: 'updateInput', id, patch: { slide } }))
+    return () => setPptSlidePersist(null)
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const st = useStore.getState()
@@ -34,6 +42,17 @@ export function useShortcuts(): void {
       if (isTextTarget(e.target)) return
 
       const { inputs } = st.production
+
+      // Phím như clicker: PageDown/PageUp (clicker không dây), mũi tên, B = màn đen. Đích: Program đang chiếu, rồi Preview.
+      const pptAction = routePptKey(e)
+      if (pptAction) {
+        const target = pickPptTarget(inputs, st.production.programId, st.production.previewId, getPptLiveState)
+        if (target) {
+          e.preventDefault()
+          if (!e.repeat) pptLiveSend(target, planKeyAction(pptAction, getPptLiveState(target)))
+          return
+        }
+      }
 
       if (/^[1-9]$/.test(e.key)) {
         const input = inputs[Number(e.key) - 1]

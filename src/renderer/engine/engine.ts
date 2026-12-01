@@ -4,6 +4,7 @@
 import { useStore } from '../store/useStore'
 import { startAudioRouter } from './audio/router'
 import { Compositor } from './compositor'
+import { startPlaybackRouter } from './playbackRouter'
 
 export const programCanvas = document.createElement('canvas')
 export const previewCanvas = document.createElement('canvas')
@@ -11,6 +12,7 @@ export const previewCanvas = document.createElement('canvas')
 let compositor: Compositor | null = null
 let unsubscribe: (() => void) | null = null
 let stopAudio: (() => void) | null = null
+let stopPlayback: (() => void) | null = null
 
 export function getCompositor(): Compositor | null {
   return compositor
@@ -28,6 +30,7 @@ export function startEngine(): () => void {
     if (s.production.inputs !== prev.production.inputs) c.syncInputs(s.production.inputs)
   })
   stopAudio = startAudioRouter((id) => c.getSource(id))
+  stopPlayback = startPlaybackRouter()
   c.start()
   return stopEngine
 }
@@ -37,6 +40,8 @@ export function stopEngine(): void {
   unsubscribe = null
   stopAudio?.()
   stopAudio = null
+  stopPlayback?.()
+  stopPlayback = null
   compositor?.dispose()
   compositor = null
 }

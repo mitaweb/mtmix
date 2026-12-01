@@ -14,24 +14,8 @@ import {
   type ProductionState
 } from './production'
 import { parseProject, serializeProject } from './project'
+import { marksDirty } from './dirty'
 
-/** Các action làm thay đổi nội dung dự án (đánh dấu chưa lưu). */
-const CONFIG_ACTIONS = new Set<ProductionAction['type']>([
-  'addInput',
-  'removeInput',
-  'renameInput',
-  'reorderInput',
-  'updateInput',
-  'assignOverlay',
-  'toggleOverlayInput',
-  'setDuration',
-  'createTab',
-  'renameTab',
-  'deleteTab',
-  'moveTab',
-  'assignInputToTab',
-  'unassignInputFromTab'
-])
 
 interface AppState {
   production: ProductionState
@@ -102,7 +86,7 @@ export const useStore = create<AppState>((set, get) => ({
     set((s) => {
       const next = productionReducer(s.production, a)
       if (next === s.production) return s
-      return { production: next, dirty: s.dirty || CONFIG_ACTIONS.has(a.type) }
+      return { production: next, dirty: s.dirty || marksDirty(a) }
     }),
   dispatchAudio: (a) =>
     set((s) => {

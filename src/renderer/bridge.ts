@@ -28,7 +28,14 @@ const noRemote: RemoteInputsApi = {
   },
   powerpoint: {
     pick: async () => null,
-    export: async () => ({ ok: false, slides: [], error: NO_REMOTE })
+    export: async () => ({ ok: false, slides: [], error: NO_REMOTE }),
+    live: {
+      start: async () => ({ ok: false, error: NO_REMOTE }),
+      command: async () => undefined,
+      stop: async () => undefined,
+      onFrame: () => () => undefined,
+      onState: () => () => undefined
+    }
   }
 }
 

@@ -1,4 +1,4 @@
-import type { BrowserInput, PowerPointInput, StreamInput } from '@shared/remoteInputs'
+import { pptMode, type BrowserInput, type PowerPointInput, type StreamInput } from '@shared/remoteInputs'
 
 // Khoá cấu hình: nếu khoá đổi thì source phải được tạo lại (update() trả false), ngược lại áp tại chỗ.
 
@@ -7,4 +7,4 @@ export const streamConnectionKey = (c: StreamInput): string =>
 
 export const browserSurfaceKey = (c: BrowserInput): string => JSON.stringify([c.url, c.width, c.height, c.transparent])
 
-export const pptFileKey = (c: PowerPointInput): string => c.path
+export const pptFileKey = (c: PowerPointInput): string => JSON.stringify([c.path, pptMode(c)])

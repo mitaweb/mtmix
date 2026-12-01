@@ -1,6 +1,7 @@
-import { isRemoteInputConfig, type RemoteInputConfig } from '@shared/remoteInputs'
+import { isRemoteInputConfig, pptMode, type RemoteInputConfig } from '@shared/remoteInputs'
 import type { InputSource } from '../types'
 import { BrowserSource } from './browserSource'
+import { PowerPointLiveSource } from './powerpointLiveSource'
 import { PowerPointSource } from './powerpointSource'
 import { StreamSource } from './streamSource'
 
@@ -14,6 +15,6 @@ export function createRemoteSource(config: RemoteInputConfig): InputSource {
     case 'browser':
       return new BrowserSource(config.id, config)
     case 'powerpoint':
-      return new PowerPointSource(config.id, config)
+      return pptMode(config) === 'live' ? new PowerPointLiveSource(config.id, config) : new PowerPointSource(config.id, config)
   }
 }
