@@ -1,7 +1,7 @@
-## MTMix 0.3.0 — mượt hơn, nhẹ hơn
+## MTMix 0.4.0 — tua video / nhạc
 
-- Ghi hình / Stream dùng bộ mã hoá H.264 phần cứng của card đồ hoạ; FFmpeg chỉ đóng gói, không mã hoá lại. CPU khi ghi giảm khoảng 80%.
-- Trình duyệt web / tệp HTML truyền khung hình qua GPU (không sao chép); input không hiển thị thì vẽ chậm lại để tiết kiệm.
-- Khi đang Ghi / Stream: máy không ngủ, không tắt màn hình, MTMix được ưu tiên CPU.
-- Thu nhỏ cửa sổ: Program vẫn chạy cho Ghi / Stream, Preview và ô nhỏ tạm ngừng vẽ.
-- Ô input bị khuất (tab khác, cuộn ra ngoài) không vẽ lại.
+- Thanh thời gian nằm ngay trong khung hình của ô video / danh sách phát / tệp âm thanh: rê chuột xem giờ, bấm hoặc kéo để tua; hiện thời gian đã chạy / tổng.
+- Trong phần chỉnh sửa input: timeline lớn, Về đầu, Lùi / Tới 10 giây, Lùi / Tới 1 khung hình, Điểm vào / Điểm ra (chỉ phát một đoạn, có lặp).
+- Phím tắt mới (tự gán trong Cài đặt → Phím tắt): Tua tới / Tua lùi N giây cho Program, Preview hoặc một input.
+- Sửa lỗi video cục bộ không tua được (luôn nhảy về đầu).
+- Thanh dưới cùng ghi thông tin nhà phát triển MT DIGITAL.

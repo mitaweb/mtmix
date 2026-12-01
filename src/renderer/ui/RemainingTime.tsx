@@ -3,7 +3,7 @@ import { getCompositor } from '../engine/engine'
 import { formatRemaining } from '../store/playback'
 
 /** Thời gian còn lại của video / mục danh sách trên ô input; đỏ khi còn <= 10 giây và đang ở Program. */
-export function RemainingTime({ id, isProgram }: { id: string; isProgram: boolean }) {
+export function RemainingTime({ id, isProgram, lifted = false }: { id: string; isProgram: boolean; lifted?: boolean }) {
   const [sec, setSec] = useState<number | null>(null)
   useEffect(() => {
     const read = (): void => {
@@ -18,7 +18,7 @@ export function RemainingTime({ id, isProgram }: { id: string; isProgram: boolea
   const urgent = isProgram && sec <= 10
   return (
     <span
-      className={`absolute bottom-1 left-12 rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${urgent ? 'bg-program text-white' : 'bg-black/70'}`}
+      className={`absolute ${lifted ? 'bottom-[15px]' : 'bottom-1'} left-12 rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${urgent ? 'bg-program text-white' : 'bg-black/70'}`}
       title="Thời gian còn lại"
       aria-label={`Còn lại ${formatRemaining(sec)}`}
     >

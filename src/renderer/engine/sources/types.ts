@@ -27,3 +27,30 @@ export interface InputSource {
   /** Gọi khi nguồn đã được mixer nhận: bỏ tắt tiếng phần tử để âm thanh đi qua mixer (không ra loa trực tiếp). */
   onAudioRouted?(): void
 }
+
+/** Ảnh chụp trạng thái timeline của một source phát tệp (video / danh sách / âm thanh). */
+export interface TimelineInfo {
+  position: number
+  duration: number
+  /** Đang phát thật (không tạm dừng, chưa hết). */
+  playing: boolean
+  /** Điểm vào / ra (giây); 0 = không đặt. */
+  inSec: number
+  outSec: number
+  /** fps ước lượng của video; null khi chưa biết. */
+  fps: number | null
+  /** Danh sách phát: mục hiện tại (0-based) và tổng số mục. */
+  itemIndex?: number
+  itemCount?: number
+}
+
+/** Source có thanh thời gian. Vị trí là trạng thái lúc chạy, không đi qua store. */
+export interface SeekableSource {
+  getTimeline(): TimelineInfo | null
+  /** Tua tới `sec` (đã kẹp). `fast`: kéo thả, cho phép tua gần đúng để mượt. */
+  seek(sec: number, opts?: { fast?: boolean }): void
+}
+
+export function isSeekable(s: unknown): s is SeekableSource {
+  return !!s && typeof (s as SeekableSource).getTimeline === 'function' && typeof (s as SeekableSource).seek === 'function'
+}

@@ -27,6 +27,7 @@ import { ADD_SECTIONS, metaFor } from './addMenu'
 import { InputTabs, TABPANEL_ID, TileTabMenu } from './InputTabs'
 import { PptLiveBar } from './PptLiveBar'
 import { RemainingTime } from './RemainingTime'
+import { SeekBar } from './SeekBar'
 import { visibleInputs } from '../store/tabs'
 
 function AddMenu() {
@@ -107,9 +108,15 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
   const overlays = useStore((s) => s.production.overlays)
   const [renaming, setRenaming] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  // Đang kéo thanh tua: không cho ô bị kéo-thả sắp xếp.
+  const seeking = useRef(false)
+  const [seekDrag, setSeekDrag] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const thumb = useRef<HTMLCanvasElement>(null)
   const { Icon, label: kindLabel } = metaFor(input as InputConfig & { template?: string })
+  const timed = input.kind === 'video' || input.kind === 'list' || input.kind === 'audioFile'
+  // Ô có timeline: huy hiệu và nút ở đáy đẩy lên trên đường tua.
+  const lift = timed ? 'bottom-[15px]' : 'bottom-1'
   const livePpt = input.kind === 'powerpoint' && pptMode(input as PowerPointInput) === 'live'
 
   useEffect(() => {
@@ -146,12 +153,16 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
     <article
       className={`flex w-[208px] shrink-0 flex-col gap-1.5 rounded-md bg-panel p-2 ${dragOver ? 'outline outline-2 outline-accent' : ''}`}
       aria-label={`Input ${num}: ${input.name}`}
-      draggable={!renaming}
+      draggable={!renaming && !seekDrag}
       onContextMenu={(e) => {
         e.preventDefault()
         setMenu({ x: e.clientX, y: e.clientY })
       }}
       onDragStart={(e) => {
+        if (seeking.current) {
+          e.preventDefault()
+          return
+        }
         e.dataTransfer.setData('text/mtmix-input', input.id)
         e.dataTransfer.effectAllowed = 'copyMove'
       }}
@@ -181,14 +192,26 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
         </span>
         {(isProgram || isPreview) && (
           <span
-            className={`absolute bottom-1 left-1 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${isProgram ? 'bg-program text-white' : 'bg-preview text-black'}`}
+            className={`absolute ${lift} left-1 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${isProgram ? 'bg-program text-white' : 'bg-preview text-black'}`}
           >
             {isProgram ? 'PGM' : 'PRV'}
           </span>
         )}
-        {(input.kind === 'video' || input.kind === 'list') && <RemainingTime id={input.id} isProgram={isProgram} />}
+        {timed && <RemainingTime id={input.id} isProgram={isProgram} lifted />}
+        {timed && (
+          <SeekBar
+            id={input.id}
+            variant="tile"
+            tone={isProgram ? 'program' : isPreview ? 'preview' : 'idle'}
+            showLabel
+            onDragging={(d) => {
+              seeking.current = d
+              setSeekDrag(d)
+            }}
+          />
+        )}
         {supportsNav(input) && !livePpt && (
-          <div className="absolute bottom-1 right-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          <div className={`absolute ${lift} right-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 peer-data-[active=true]/seek:pointer-events-none peer-data-[active=true]/seek:!opacity-0`}>
             <button
               className="rounded bg-black/75 p-1 hover:bg-black"
               aria-label={input.kind === 'powerpoint' ? 'Slide trước' : 'Mục trước'}
@@ -208,7 +231,7 @@ function Tile({ input, index }: { input: InputConfig; index: number }) {
           </div>
         )}
         {input.kind === 'video' && (
-          <div className="absolute bottom-1 right-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          <div className={`absolute ${lift} right-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 peer-data-[active=true]/seek:pointer-events-none peer-data-[active=true]/seek:!opacity-0`}>
             <button
               className="rounded bg-black/75 p-1 hover:bg-black"
               aria-label={input.playing ? 'Tạm dừng video' : 'Phát video'}

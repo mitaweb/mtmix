@@ -5,7 +5,8 @@ import { baseName, drawAudioCard } from './audioCard'
 import type { ExtraSourceDeps } from './deps'
 import { computePeaks, peakAt, smoothLevel } from './level'
 import { perfNow, type Now } from './clock'
-import type { InputSource, Rect, SourceStatus } from './types'
+import { MediaTransport } from './mediaTransport'
+import type { InputSource, Rect, SeekableSource, SourceStatus, TimelineInfo } from './types'
 
 const PEAK_BUCKETS = 600
 /** Tệp lớn hơn mức này không giải mã waveform (tốn RAM); thẻ vẫn chạy, mức hiện theo thanh mô phỏng nhẹ. */
@@ -16,7 +17,7 @@ const MAX_DECODE_BYTES = 150 * 1024 * 1024
  * Không thể tự nối analyser vào phần tử (chỉ được nối một lần), nên waveform được giải mã riêng
  * bằng decodeAudioData và "mức" lấy từ đỉnh waveform tại thời điểm phát hiện tại.
  */
-export class AudioFileSource implements InputSource {
+export class AudioFileSource implements InputSource, SeekableSource {
   status: SourceStatus = 'loading'
   readonly audio = new Audio()
   private path: string
@@ -26,12 +27,16 @@ export class AudioFileSource implements InputSource {
   private lastDraw = 0
   private disposed = false
   private readonly now: Now
+  private readonly transport: MediaTransport
+  private started = false
+  private readonly deps: ExtraSourceDeps
 
   constructor(
     readonly id: string,
     config: AudioFileInput,
     deps: ExtraSourceDeps = {}
   ) {
+    this.deps = deps
     this.c = config
     this.path = config.path
     this.now = deps.now ?? perfNow
@@ -39,9 +44,22 @@ export class AudioFileSource implements InputSource {
     a.crossOrigin = 'anonymous'
     a.muted = true
     a.preload = 'auto'
-    a.loop = config.loop
+    this.transport = new MediaTransport(a, {
+      onStop: () => {
+        this.c = { ...this.c, playing: false }
+        this.deps.patchInput?.(this.id, { playing: false })
+      }
+    })
+    this.transport.setWindow(config.inSec ?? 0, config.outSec ?? 0, config.loop)
     a.onloadeddata = () => {
       this.status = 'ready'
+      if (!this.started) {
+        this.started = true
+        if (this.transport.windowStart > 0) this.transport.restart()
+      }
+    }
+    a.onended = () => {
+      this.transport.handleEnded()
     }
     a.onerror = () => {
       this.status = 'error'
@@ -53,6 +71,20 @@ export class AudioFileSource implements InputSource {
     } else {
       this.status = 'error'
     }
+  }
+
+  /** Số giây còn lại; null khi chưa biết thời lượng. */
+  get remainingSec(): number | null {
+    const a = this.audio
+    return Number.isFinite(a.duration) && a.duration > 0 ? Math.max(0, a.duration - a.currentTime) : null
+  }
+
+  getTimeline(): TimelineInfo | null {
+    return this.transport.info()
+  }
+
+  seek(sec: number, opts?: { fast?: boolean }): void {
+    this.transport.seek(sec, opts)
   }
 
   get audioSource(): HTMLMediaElement | null {
@@ -81,6 +113,7 @@ export class AudioFileSource implements InputSource {
 
   draw(ctx: CanvasRenderingContext2D, rect: Rect, alpha: number): void {
     const a = this.audio
+    this.transport.tick()
     const t = this.now()
     const dt = this.lastDraw ? t - this.lastDraw : 16
     this.lastDraw = t
@@ -96,7 +129,8 @@ export class AudioFileSource implements InputSource {
     }
     drawAudioCard(ctx, rect, alpha, {
       title: baseName(this.path),
-      subtitle: this.status === 'loading' ? 'Đang tải…' : dur ? `${fmt(a.currentTime)} / ${fmt(dur)}` : undefined,
+      // Giờ đã/tổng hiện ở nhãn của thanh tua trên ô input; thẻ chỉ giữ trạng thái tải.
+      subtitle: this.status === 'loading' ? 'Đang tải…' : undefined,
       level: this.level,
       peaks: this.peaks ?? undefined,
       progress: dur ? a.currentTime / dur : 0
@@ -108,13 +142,15 @@ export class AudioFileSource implements InputSource {
     const prev = this.c
     this.c = config
     const a = this.audio
-    a.loop = config.loop
+    this.transport.setWindow(config.inSec ?? 0, config.outSec ?? 0, config.loop)
     if (config.restartToken !== prev.restartToken) {
-      a.currentTime = 0
+      this.transport.restart()
       void a.play().catch(() => undefined)
     } else if (config.playing !== prev.playing) {
-      if (config.playing) void a.play().catch(() => undefined)
-      else a.pause()
+      if (config.playing) {
+        this.transport.beforePlay()
+        void a.play().catch(() => undefined)
+      } else a.pause()
     }
     return true
   }
@@ -124,13 +160,10 @@ export class AudioFileSource implements InputSource {
     const a = this.audio
     a.onloadeddata = null
     a.onerror = null
+    a.onended = null
+    this.transport.dispose()
     a.pause()
     a.removeAttribute('src')
     a.load()
   }
-}
-
-function fmt(sec: number): string {
-  const s = Math.max(0, Math.floor(sec))
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }

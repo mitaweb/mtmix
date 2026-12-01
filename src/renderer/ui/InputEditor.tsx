@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { InputConfig, ScreenSourceInfo, TitleLayout } from '@shared/types'
 import { isExtraConfig } from '../engine/sources/extra'
@@ -7,6 +7,7 @@ import { api } from '../bridge'
 import { useStore } from '../store/useStore'
 import { ExtraInputEditor } from './editors'
 import { RemoteInputFields } from './editors/remote/RemoteInputFields'
+import { MediaTimeline } from './editors/MediaTimeline'
 import { PlaybackOptions } from './editors/PlaybackOptions'
 import { Modal } from './Modal'
 
@@ -180,9 +181,6 @@ export function InputEditor() {
 
         {input.kind === 'video' && (
           <div className="flex flex-wrap items-center gap-2">
-            <button className="btn" onClick={() => patch({ playing: !input.playing })}>
-              {input.playing ? <Pause size={14} /> : <Play size={14} />} {input.playing ? 'Tạm dừng' : 'Phát'}
-            </button>
             <button className="btn" onClick={() => dispatch({ type: 'restartVideo', id: input.id })}>
               <RotateCcw size={14} /> Phát lại
             </button>
@@ -191,6 +189,7 @@ export function InputEditor() {
             </label>
           </div>
         )}
+        {input.kind === 'video' && <MediaTimeline input={input} patch={patch as (p: Record<string, unknown>) => void} />}
         {input.kind === 'video' && <PlaybackOptions input={input} patch={patch} />}
 
         {input.kind === 'title' && (

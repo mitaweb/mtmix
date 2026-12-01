@@ -19,6 +19,7 @@ function fake(inputs: InputConfig[], opts: { ppt?: Record<string, PptLiveState> 
   const outputs = { record: IDLE_OUTPUT, stream: IDLE_OUTPUT }
   const calls: string[] = []
   const sent: { id: string; cmd: PptLiveCommand }[] = []
+  const seeks: { id: string; delta: number }[] = []
   const deps: ShortcutDeps = {
     state: () => ({ production, audio, outputs }),
     dispatch: (a: ProductionAction) => {
@@ -28,6 +29,10 @@ function fake(inputs: InputConfig[], opts: { ppt?: Record<string, PptLiveState> 
       audio = audioReducer(audio, a)
     },
     now: () => 1000,
+    seekBy: (id, delta) => {
+      seeks.push({ id, delta })
+      return true
+    },
     ppt: { stateOf: (id) => opts.ppt?.[id], send: (id, cmd) => void sent.push({ id, cmd }) },
     project: {
       save: (as) => void calls.push(as ? 'saveAs' : 'save'),
@@ -41,9 +46,10 @@ function fake(inputs: InputConfig[], opts: { ppt?: Record<string, PptLiveState> 
       closeWindow: () => void calls.push('closeWindow')
     }
   }
-  return { deps, get production() { return production }, get audio() { return audio }, calls, sent }
+  return { deps, get production() { return production }, get audio() { return audio }, calls, sent, seeks }
 }
 
+const audioFile = (id: string): InputConfig => makeInput('audioFile', id, { name: id })
 const color = (id: string, name = id): InputConfig => makeInput('color', id, { name })
 const video = (id: string): InputConfig => makeInput('video', id, { name: id, path: 'x.mp4' })
 const list = (id: string): InputConfig => makeInput('list', id, { name: id })
@@ -186,6 +192,39 @@ describe('media', () => {
     expect(l()).toMatchObject({ cmd: 'next', cmdToken: t0 + 1 })
     runBinding(bind('playlistPrevPreview'), f.deps)
     expect(l()).toMatchObject({ cmd: 'prev', cmdToken: t0 + 2 })
+  })
+})
+
+describe('tua media', () => {
+  it('forward / back use the value as seconds (default 10) with the right sign', () => {
+    const f = fake([video('v1'), video('v2')])
+    f.deps.dispatch({ type: 'setPreview', id: 'v2' })
+    f.deps.dispatch({ type: 'cut' }) // program v2
+    f.deps.dispatch({ type: 'setPreview', id: 'v1' })
+    expect(runBinding(bind('mediaForwardProgram'), f.deps)).toBe(true)
+    expect(runBinding(bind('mediaBackProgram', { value: 25 }), f.deps)).toBe(true)
+    expect(runBinding(bind('mediaForwardPreview', { value: 3 }), f.deps)).toBe(true)
+    expect(runBinding(bind('mediaBackInput', { inputRef: 'v2' }), f.deps)).toBe(true)
+    expect(f.seeks).toEqual([
+      { id: 'v2', delta: 10 },
+      { id: 'v2', delta: -25 },
+      { id: 'v1', delta: 3 },
+      { id: 'v2', delta: -10 }
+    ])
+  })
+  it('works for lists and audio files, not for other kinds', () => {
+    const f = fake([list('l'), audioFile('a'), color('c')])
+    expect(runBinding(bind('mediaForwardInput', { inputRef: 'l' }), f.deps)).toBe(true)
+    expect(runBinding(bind('mediaForwardInput', { inputRef: 'a' }), f.deps)).toBe(true)
+    expect(runBinding(bind('mediaForwardInput', { inputRef: 'c' }), f.deps)).toBe(false)
+    f.deps.dispatch({ type: 'setPreview', id: 'c' })
+    expect(runBinding(bind('mediaForwardPreview'), f.deps)).toBe(false)
+    expect(f.seeks.map((s) => s.id)).toEqual(['l', 'a'])
+  })
+  it('returns false when the source cannot seek (not loaded yet)', () => {
+    const f = fake([video('v1')])
+    f.deps.seekBy = () => false
+    expect(runBinding(bind('mediaForwardInput', { inputRef: 'v1' }), f.deps)).toBe(false)
   })
 })
 

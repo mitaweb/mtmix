@@ -5,14 +5,15 @@ import { baseName, drawAudioCard } from './audioCard'
 import type { ExtraSourceDeps } from './deps'
 import { drawMessage, fitContain } from './draw'
 import { PlaylistCursor } from './playlist'
-import type { InputSource, Rect, SourceStatus } from './types'
+import { MediaTransport } from './mediaTransport'
+import type { InputSource, Rect, SeekableSource, SourceStatus, TimelineInfo } from './types'
 
 /**
  * Danh sách phát: một phần tử <video> dùng lại cho mọi mục (nạp src mới khi chuyển).
  * Tệp chỉ có tiếng (mp3...) hiện thẻ âm thanh thay vì hình.
  * Chuyển mục tự động ghi ngược `index` (và `playing` khi hết danh sách) qua deps.patchInput.
  */
-export class ListSource implements InputSource {
+export class ListSource implements InputSource, SeekableSource {
   status: SourceStatus = 'loading'
   readonly video = document.createElement('video')
   private paths: string[]
@@ -21,6 +22,7 @@ export class ListSource implements InputSource {
   private errorStreak = 0
   private shown = -1
   private disposed = false
+  private readonly transport: MediaTransport
 
   constructor(
     readonly id: string,
@@ -31,6 +33,7 @@ export class ListSource implements InputSource {
     this.paths = config.paths.slice()
     this.cursor = new PlaylistCursor(this.paths.length, { loop: config.loop, shuffle: config.shuffle, rng: deps.rng }, config.index)
     const v = this.video
+    this.transport = new MediaTransport(v, { onStop: () => undefined, manageLoop: false })
     v.crossOrigin = 'anonymous'
     v.muted = true
     v.playsInline = true
@@ -62,6 +65,14 @@ export class ListSource implements InputSource {
 
   onAudioRouted(): void {
     this.video.muted = false
+  }
+
+  getTimeline(): TimelineInfo | null {
+    return this.transport.info({ itemIndex: this.cursor.current, itemCount: this.paths.length })
+  }
+
+  seek(sec: number, opts?: { fast?: boolean }): void {
+    this.transport.seek(sec, opts)
   }
 
   /** Số giây còn lại của mục hiện tại; null khi chưa biết thời lượng. */
@@ -152,7 +163,7 @@ export class ListSource implements InputSource {
       else if (this.cursor.jump(config.cmdIndex)) this.move(config.cmdIndex)
     }
     if (config.restartToken !== prev.restartToken) {
-      v.currentTime = 0
+      this.transport.restart()
       void v.play().catch(() => undefined)
     } else if (config.playing !== prev.playing) {
       if (config.playing) void v.play().catch(() => undefined)
@@ -167,6 +178,7 @@ export class ListSource implements InputSource {
     v.onloadeddata = null
     v.onended = null
     v.onerror = null
+    this.transport.dispose()
     v.pause()
     v.removeAttribute('src')
     v.load()

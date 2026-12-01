@@ -3,6 +3,7 @@ import { canTriggerLocally, eventToKeys, formatKeys, isReservedKeys, matchBindin
 import type { GlobalShortcutIssue } from '@shared/types'
 import { api } from '../bridge'
 import { startOutputFromSettings, stopOutput } from '../engine/capture/outputs'
+import { seekBy } from '../engine/timelineControl'
 import { closeProgramOutput, openProgramOutputDefault } from '../engine/output/programWindow'
 import { getPptLiveState, pptLiveSend, setPptSlidePersist } from '../engine/sources/remote/pptLiveBus'
 import { runBinding, type ShortcutDeps } from '../shortcuts/dispatch'
@@ -25,6 +26,7 @@ const deps: ShortcutDeps = {
   dispatch: (a) => useStore.getState().dispatch(a),
   dispatchAudio: (a) => useStore.getState().dispatchAudio(a),
   now: nowMs,
+  seekBy,
   ppt: { stateOf: getPptLiveState, send: pptLiveSend },
   project: {
     save: (as) => void useStore.getState().saveProject(as),

@@ -1,5 +1,6 @@
 // File dự án .mtmix (JSON). Thuần: không đụng DOM/IPC.
 
+import { normalizeWindow } from '@shared/timeline'
 import { defaultTitleTemplate, type TitleTemplateKind } from '@shared/inputKinds2'
 import { OVERLAY_COUNT, type InputConfig, type InputKind, type OverlaySlot } from '@shared/types'
 import { gainToDb } from '../engine/audio/math'
@@ -133,6 +134,11 @@ function sanitizeInput(raw: unknown): InputConfig | null {
     }
   }
   for (const key of RUNTIME_OFF[kind] ?? []) if (key in merged) merged[key] = false
+  if (kind === 'video' || kind === 'audioFile') {
+    const w = normalizeWindow(merged.inSec, merged.outSec)
+    merged.inSec = w.inSec
+    merged.outSec = w.outSec
+  }
   if (kind === 'list') {
     merged.cmdIndex = 0
     const n = (merged.paths as string[]).length
