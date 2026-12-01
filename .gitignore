@@ -1,0 +1,11 @@
+node_modules/
+out/
+dist/
+release/
+*.log
+.DS_Store
+recordings/
+.claude/settings.local.json
+# large binary assets of vendored skills (re-copy from ~/.claude/skills if needed)
+.claude/skills/taste-skill/assets/
+.claude/skills/ui-styling/canvas-fonts/

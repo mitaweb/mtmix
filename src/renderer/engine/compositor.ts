@@ -1,0 +1,249 @@
+// Compositor: vòng render Canvas 2D (1920×1080 @30fps) cho Program (+transition đang chạy),
+// overlay 1–4 và Preview; vẽ thumbnail cho các ô input ở tần số thấp.
+
+import { OVERLAY_COUNT, type InputConfig } from '@shared/types'
+import type { ProductionAction, ProductionState } from '../store/production'
+import { createSource, type ExtraSourceDeps, type InputSource } from './sources'
+import {
+  computeTransitionFrame,
+  progressFromTime,
+  stepOverlayAlpha,
+  type DrawParams
+} from './transitions'
+
+export const PROGRAM_SIZE = { w: 1920, h: 1080 } as const
+export const PREVIEW_SIZE = { w: 1280, h: 720 } as const
+export const THUMB_SIZE = { w: 192, h: 108 } as const
+export const TARGET_FPS = 30
+export const OVERLAY_FADE_MS = 300
+const THUMB_INTERVAL_MS = 200
+const FPS_REPORT_MS = 500
+
+export interface CompositorDeps {
+  getState: () => ProductionState
+  dispatch: (a: ProductionAction) => void
+  onFps?: (fps: number) => void
+}
+
+export class Compositor {
+  private sources = new Map<string, { config: InputConfig; source: InputSource }>()
+  private thumbs = new Map<string, HTMLCanvasElement>()
+  private overlayAlpha: number[] = Array.from({ length: OVERLAY_COUNT }, () => 0)
+  private programCtx: CanvasRenderingContext2D
+  private previewCtx: CanvasRenderingContext2D
+  private raf = 0
+  private running = false
+  private lastFrame = 0
+  private lastTick = 0
+  private lastThumbs = 0
+  private fpsFrames = 0
+  private fpsSince = 0
+
+  constructor(
+    readonly programCanvas: HTMLCanvasElement,
+    readonly previewCanvas: HTMLCanvasElement,
+    private deps: CompositorDeps
+  ) {
+    programCanvas.width = PROGRAM_SIZE.w
+    programCanvas.height = PROGRAM_SIZE.h
+    previewCanvas.width = PREVIEW_SIZE.w
+    previewCanvas.height = PREVIEW_SIZE.h
+    const p = programCanvas.getContext('2d', { alpha: false })
+    const v = previewCanvas.getContext('2d', { alpha: false })
+    if (!p || !v) throw new Error('Canvas 2D không khả dụng')
+    this.programCtx = p
+    this.previewCtx = v
+    this.syncInputs(deps.getState().inputs)
+  }
+
+  /** Đồng bộ registry source với danh sách input trong store. */
+  syncInputs(inputs: InputConfig[]): void {
+    const live = new Set(inputs.map((i) => i.id))
+    for (const [id, entry] of this.sources) {
+      if (!live.has(id)) {
+        entry.source.dispose()
+        this.sources.delete(id)
+      }
+    }
+    for (const config of inputs) {
+      const entry = this.sources.get(config.id)
+      if (!entry) {
+        this.sources.set(config.id, { config, source: createSource(config, this.sourceDeps) })
+      } else if (entry.config !== config) {
+        if (entry.source.update(config)) {
+          entry.config = config
+        } else {
+          entry.source.dispose()
+          this.sources.set(config.id, { config, source: createSource(config, this.sourceDeps) })
+        }
+      }
+    }
+  }
+
+  /** Phụ thuộc cho source bổ sung: ghi ngược cấu hình và tra source khác (lazy, luôn lấy source hiện tại). */
+  private readonly sourceDeps: ExtraSourceDeps = {
+    patchInput: (id, patch) => this.deps.dispatch({ type: 'updateInput', id, patch: patch as Partial<InputConfig> }),
+    resolveSource: (id) => this.sources.get(id)?.source ?? null
+  }
+
+  getSource(id: string): InputSource | undefined {
+    return this.sources.get(id)?.source
+  }
+
+  /** Đăng ký canvas thumbnail cho một ô input; trả về hàm huỷ đăng ký. */
+  registerThumb(id: string, canvas: HTMLCanvasElement): () => void {
+    canvas.width = THUMB_SIZE.w
+    canvas.height = THUMB_SIZE.h
+    this.thumbs.set(id, canvas)
+    this.drawThumbs()
+    return () => {
+      if (this.thumbs.get(id) === canvas) this.thumbs.delete(id)
+    }
+  }
+
+  start(): void {
+    if (this.running) return
+    this.running = true
+    const t = performance.now()
+    this.lastFrame = t
+    this.lastTick = t
+    this.fpsSince = t
+    this.fpsFrames = 0
+    this.raf = requestAnimationFrame(this.loop)
+  }
+
+  stop(): void {
+    this.running = false
+    cancelAnimationFrame(this.raf)
+  }
+
+  dispose(): void {
+    this.stop()
+    for (const { source } of this.sources.values()) source.dispose()
+    this.sources.clear()
+    this.thumbs.clear()
+  }
+
+  private loop = (now: number): void => {
+    if (!this.running) return
+    this.raf = requestAnimationFrame(this.loop)
+    const interval = 1000 / TARGET_FPS
+    const elapsed = now - this.lastFrame
+    if (elapsed < interval - 1.5) return
+    this.lastFrame = now - (elapsed % interval)
+    this.renderFrame(now)
+  }
+
+  private renderFrame(now: number): void {
+    // Transition tự động tiến theo thời gian thực, không theo số frame.
+    const t0 = this.deps.getState().transition
+    if (t0 && t0.mode === 'auto') {
+      this.deps.dispatch({ type: 'transitionTick', progress: progressFromTime(t0.startedAt, now, t0.durationMs) })
+    }
+    const state = this.deps.getState()
+
+    const dt = now - this.lastTick
+    this.lastTick = now
+    for (let c = 0; c < OVERLAY_COUNT; c++) {
+      this.overlayAlpha[c] = stepOverlayAlpha(this.overlayAlpha[c], state.overlays[c].on ? 1 : 0, dt, OVERLAY_FADE_MS)
+    }
+
+    this.renderProgram(state)
+    this.renderPreview(state)
+
+    if (now - this.lastThumbs >= THUMB_INTERVAL_MS) {
+      this.lastThumbs = now
+      this.drawThumbs()
+    }
+
+    this.fpsFrames++
+    const span = now - this.fpsSince
+    if (span >= FPS_REPORT_MS) {
+      this.deps.onFps?.((this.fpsFrames * 1000) / span)
+      this.fpsFrames = 0
+      this.fpsSince = now
+    }
+  }
+
+  private renderProgram(state: ProductionState): void {
+    const ctx = this.programCtx
+    const { w, h } = PROGRAM_SIZE
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, w, h)
+
+    const t = state.transition
+    if (t) {
+      const frame = computeTransitionFrame(t.kind, t.progress)
+      const out = t.fromId ? this.getSource(t.fromId) : undefined
+      const inc = this.getSource(t.toId)
+      const drawOut = (): void => this.drawLayer(ctx, out, frame.outgoing, w, h, true)
+      const drawIn = (): void => this.drawLayer(ctx, inc, frame.incoming, w, h, true)
+      if (frame.incomingBelow) {
+        drawIn()
+        drawOut()
+      } else {
+        drawOut()
+        drawIn()
+      }
+    } else if (state.programId) {
+      this.drawLayer(ctx, this.getSource(state.programId), IDENTITY, w, h, true)
+    }
+
+    // Overlay 1..4 vẽ đè theo thứ tự.
+    for (let c = 0; c < OVERLAY_COUNT; c++) {
+      const alpha = this.overlayAlpha[c]
+      const id = state.overlays[c].inputId
+      if (alpha <= 0 || !id) continue
+      this.drawLayer(ctx, this.getSource(id), { ...IDENTITY, alpha }, w, h, false)
+    }
+  }
+
+  private renderPreview(state: ProductionState): void {
+    const ctx = this.previewCtx
+    const { w, h } = PREVIEW_SIZE
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, w, h)
+    if (state.previewId) this.drawLayer(ctx, this.getSource(state.previewId), IDENTITY, w, h, true)
+  }
+
+  private drawLayer(
+    ctx: CanvasRenderingContext2D,
+    source: InputSource | undefined,
+    p: DrawParams,
+    w: number,
+    h: number,
+    plate: boolean
+  ): void {
+    if (p.alpha <= 0) return
+    ctx.save()
+    if (p.clip) {
+      ctx.beginPath()
+      ctx.rect(p.clip.x * w, p.clip.y * h, p.clip.w * w, p.clip.h * h)
+      ctx.clip()
+    }
+    ctx.translate(w / 2 + p.offsetX * w, h / 2 + p.offsetY * h)
+    ctx.scale(p.scale, p.scale)
+    ctx.translate(-w / 2, -h / 2)
+    ctx.globalAlpha = p.alpha
+    if (plate) {
+      // Nền đen dưới mỗi lớp để hai hình không "lọt" vào nhau khi trượt/zoom.
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, w, h)
+    }
+    source?.draw(ctx, { x: 0, y: 0, w, h }, 1)
+    ctx.restore()
+  }
+
+  private drawThumbs(): void {
+    for (const [id, canvas] of this.thumbs) {
+      const ctx = canvas.getContext('2d', { alpha: false })
+      const source = this.getSource(id)
+      if (!ctx) continue
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      source?.draw(ctx, { x: 0, y: 0, w: canvas.width, h: canvas.height }, 1)
+    }
+  }
+}
+
+const IDENTITY: DrawParams = { alpha: 1, scale: 1, offsetX: 0, offsetY: 0 }

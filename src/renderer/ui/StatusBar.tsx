@@ -1,0 +1,57 @@
+import { PROGRAM_SIZE, TARGET_FPS } from '../engine/compositor'
+import { formatBitrate, outputTone, type OutputKind } from '../store/outputs'
+import { useStore } from '../store/useStore'
+
+const TONE_TEXT = {
+  idle: 'opacity-60',
+  connecting: 'text-warn',
+  live: 'font-semibold text-program',
+  stopping: 'text-warn',
+  error: 'font-semibold text-program'
+} as const
+
+function OutputIndicator({ kind }: { kind: OutputKind }) {
+  const st = useStore((s) => s.outputs[kind])
+  const tone = outputTone(st.status)
+  const name = kind === 'record' ? 'REC' : 'LIVE'
+  const state =
+    tone === 'live'
+      ? `${st.fps !== undefined ? `${st.fps.toFixed(0)} fps` : '…'} · ${formatBitrate(st.bitrateKbps)}`
+      : tone === 'connecting'
+        ? 'đang kết nối'
+        : tone === 'stopping'
+          ? 'đang dừng'
+          : tone === 'error'
+            ? 'lỗi'
+            : '—'
+  const title = `${kind === 'record' ? 'Ghi hình' : 'Stream'} (ffmpeg): ${state}${st.speed ? ` · tốc độ ${st.speed.toFixed(2)}x` : ''}`
+  return (
+    <span className={`tabular-nums ${TONE_TEXT[tone]}`} title={title}>
+      {name} {state}
+    </span>
+  )
+}
+
+export function StatusBar() {
+  const fps = useStore((s) => s.fps)
+  const toast = useStore((s) => s.toast)
+  const low = fps > 0 && fps < TARGET_FPS * 0.9
+  return (
+    <div className="flex h-6 shrink-0 items-center gap-4 border-t border-line bg-bg px-3 text-[11px] text-mute">
+      <span className={low ? 'text-warn' : ''} title="FPS render thực tế của compositor">
+        {fps.toFixed(1)} FPS
+      </span>
+      <span>
+        {PROGRAM_SIZE.w}×{PROGRAM_SIZE.h}
+      </span>
+      <OutputIndicator kind="record" />
+      <OutputIndicator kind="stream" />
+      <div className="flex-1" />
+      {toast && (
+        <span role="status" className="text-ink">
+          {toast}
+        </span>
+      )}
+    </div>
+  )
+}
