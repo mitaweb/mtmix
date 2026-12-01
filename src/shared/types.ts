@@ -1,0 +1,149 @@
+// Kiểu dùng chung giữa main / preload / renderer.
+
+import type { ExtraInputConfig, ExtraInputKind } from './inputKinds2'
+import type { OutputStartResult, OutputState } from './output'
+import type { RemoteInputConfig, RemoteInputKind, RemoteInputsApi } from './remoteInputs'
+
+export type InputKind = 'camera' | 'screen' | 'video' | 'image' | 'color' | 'title' | ExtraInputKind | RemoteInputKind
+export type TransitionType = 'cut' | 'fade' | 'wipe' | 'slide' | 'zoom'
+
+export const OVERLAY_COUNT = 4
+export type OverlayChannel = 0 | 1 | 2 | 3 // hiển thị là kênh 1–4
+
+/** Cấu hình âm thanh mỗi input (AudioMixer đọc). */
+export interface InputAudio {
+  /** dB, hữu hạn (để lưu JSON được); <= -90 nghĩa là im lặng. */
+  gainDb: number
+  muted: boolean
+  followVideo: boolean
+}
+
+interface InputBase {
+  id: string
+  name: string
+  audio: InputAudio
+}
+
+export interface ColorInput extends InputBase {
+  kind: 'color'
+  color: string
+}
+export interface ImageInput extends InputBase {
+  kind: 'image'
+  path: string
+}
+export interface VideoInput extends InputBase {
+  kind: 'video'
+  path: string
+  loop: boolean
+  playing: boolean
+  /** Tăng mỗi lần bấm "Phát lại" để source tua về 0. */
+  restartToken: number
+}
+export type TitleLayout = 'lower-third' | 'center'
+export interface TitleInput extends InputBase {
+  kind: 'title'
+  title: string
+  subtitle: string
+  textColor: string
+  accentColor: string
+  backgroundColor: string
+  layout: TitleLayout
+}
+export interface CameraInput extends InputBase {
+  kind: 'camera'
+  videoDeviceId: string | null
+  audioDeviceId: string | null
+}
+export interface ScreenInput extends InputBase {
+  kind: 'screen'
+  sourceId: string | null
+  sourceName: string | null
+}
+
+export type InputConfig =
+  | ColorInput
+  | ImageInput
+  | VideoInput
+  | TitleInput
+  | CameraInput
+  | ScreenInput
+  | ExtraInputConfig
+  | RemoteInputConfig
+
+export interface OverlaySlot {
+  inputId: string | null
+  on: boolean
+}
+
+export interface ScreenSourceInfo {
+  id: string
+  name: string
+  displayId: string
+  kind: 'screen' | 'window'
+  thumbnail: string // data URL
+}
+
+export interface StreamSettings {
+  url: string
+  key: string // lưu cục bộ, KHÔNG ghi vào file dự án
+  bitrateKbps: number
+  audioKbps: number
+}
+
+export interface AppSettings {
+  ffmpegPath: string // rỗng = tìm trên PATH
+  recordDir: string // rỗng = Videos/MTMix
+  /** Mẫu tên file ghi hình, token yyyy MM dd HH mm ss. */
+  recordPattern: string
+  stream: StreamSettings
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  ffmpegPath: '',
+  recordDir: '',
+  recordPattern: 'MTMix-yyyyMMdd-HHmmss',
+  stream: { url: 'rtmp://localhost/live', key: '', bitrateKbps: 4500, audioKbps: 160 }
+}
+
+export type MediaKind = 'image' | 'video' | 'audio'
+
+export interface OutputApi {
+  start(): Promise<OutputStartResult>
+  stop(): Promise<OutputState>
+  /** Gửi một chunk WebM (phải start() trước; chunk đầu mang header). */
+  chunk(bytes: Uint8Array): void
+  /** Đăng ký nhận trạng thái; trả về hàm huỷ đăng ký. */
+  onStatus(cb: (s: OutputState) => void): () => void
+}
+
+/** Màn hình vật lý để mở cửa sổ Program output. */
+export interface DisplayInfo {
+  id: number
+  label: string
+  bounds: { x: number; y: number; width: number; height: number }
+  primary: boolean
+}
+
+/** API typed expose qua preload: window.mtmix */
+export interface MtmixApi {
+  platform: string
+  openMediaFiles(kind: MediaKind): Promise<string[]>
+  listScreenSources(): Promise<ScreenSourceInfo[]>
+  getSettings(): Promise<AppSettings>
+  updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
+  /** Lưu dự án. path null hoặc saveAs → hộp thoại. Trả về đường dẫn hoặc null nếu huỷ. */
+  saveProject(json: string, path: string | null, saveAs?: boolean): Promise<string | null>
+  openProject(): Promise<{ path: string; json: string } | null>
+  chooseDirectory(): Promise<string | null>
+  /** Chọn thư mục và trả về các tệp ảnh trong đó (sắp xếp tự nhiên). Rỗng nếu huỷ. */
+  pickImageFolder(): Promise<string[]>
+  record: OutputApi
+  stream: OutputApi
+  /** Danh sách màn hình cho cửa sổ output fullscreen. */
+  listDisplays(): Promise<DisplayInfo[]>
+  /** Đổi đường dẫn file cục bộ thành URL mà renderer đọc được. */
+  fileUrl(path: string): string
+  /** Input từ xa: luồng mạng, trình duyệt web, PowerPoint (main process). */
+  remote: RemoteInputsApi
+}

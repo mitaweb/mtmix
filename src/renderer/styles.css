@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-[13px] text-ink antialiased;
+    margin: 0;
+    overflow: hidden;
+    user-select: none;
+    font-variant-numeric: tabular-nums;
+  }
+  input,
+  textarea,
+  select {
+    user-select: text;
+  }
+  :focus-visible {
+    outline: 2px solid #6366f1;
+    outline-offset: 1px;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2b3342;
+    border-radius: 5px;
+    border: 2px solid #141821;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  input[type='range'] {
+    accent-color: #6366f1;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded border border-line bg-panel2 px-2.5 text-[12px] font-medium text-ink transition-colors duration-100 hover:bg-[#222938] active:bg-[#2a3142] disabled:opacity-40 disabled:hover:bg-panel2;
+    min-height: 28px;
+  }
+  .btn-accent {
+    @apply border-accent bg-accent text-white hover:bg-[#5558e0] active:bg-[#4a4dcc];
+  }
+  .btn-danger {
+    @apply hover:border-program hover:text-program;
+  }
+  .field {
+    @apply w-full rounded border border-line bg-bg px-2 py-1.5 text-[13px] text-ink placeholder:text-mute;
+  }
+  .label {
+    @apply mb-1 block text-[11px] font-medium uppercase tracking-wide text-mute;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

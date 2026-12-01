@@ -1,0 +1,318 @@
+import {
+  Blend,
+  ChevronDown,
+  Eye,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  RotateCcw,
+  Scissors,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Trash2,
+  Volume2,
+  VolumeX
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { OVERLAY_COUNT, type InputConfig } from '@shared/types'
+import { getCompositor } from '../engine/engine'
+import { formatDb } from '../engine/audio/math'
+import { dbToSlider, sliderToDb, toMixerDb, withAudio } from '../store/audio'
+import { navPatch, supportsNav } from '../store/navigation'
+import { nowMs, useStore } from '../store/useStore'
+import { ADD_SECTIONS, metaFor } from './addMenu'
+
+function AddMenu() {
+  const [open, setOpen] = useState(false)
+  const addInputOfKind = useStore((s) => s.addInputOfKind)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent): void => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [open])
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        className="btn btn-accent"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Thêm input mới"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Plus size={14} /> Thêm input <ChevronDown size={12} />
+      </button>
+      {open && (
+        <div role="menu" aria-label="Loại input" className="absolute bottom-full left-0 z-30 mb-1 max-h-[min(70vh,520px)] w-56 overflow-y-auto rounded-md border border-line bg-panel p-1 shadow-xl">
+          {ADD_SECTIONS.map((section) => (
+            <div key={section.title} role="group" aria-label={section.title} className="py-0.5">
+              <div className="px-2 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-mute">{section.title}</div>
+              {section.items.map(({ key, kind, template, label, Icon }) => (
+                <button
+                  key={key}
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] hover:bg-panel2"
+                  onClick={() => {
+                    setOpen(false)
+                    void addInputOfKind(kind, template)
+                  }}
+                >
+                  <Icon size={14} /> {label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Tile({ input, index }: { input: InputConfig; index: number }) {
+  const dispatch = useStore((s) => s.dispatch)
+  const setEditing = useStore((s) => s.setEditing)
+  const isProgram = useStore((s) => s.production.programId === input.id)
+  const isPreview = useStore((s) => s.production.previewId === input.id)
+  const overlays = useStore((s) => s.production.overlays)
+  const [renaming, setRenaming] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const thumb = useRef<HTMLCanvasElement>(null)
+  const { Icon, label: kindLabel } = metaFor(input as InputConfig & { template?: string })
+
+  useEffect(() => {
+    const c = thumb.current
+    const comp = getCompositor()
+    if (!c || !comp) return
+    return comp.registerThumb(input.id, c)
+  }, [input.id])
+
+  const ring = isProgram ? 'ring-2 ring-program' : isPreview ? 'ring-2 ring-preview' : 'ring-1 ring-line'
+  const num = index + 1
+  const btn = 'btn !min-h-[26px] !px-1.5'
+  const navigate = (dir: 1 | -1): void => {
+    const count = (getCompositor()?.getSource(input.id) as { slideCount?: number } | undefined)?.slideCount ?? 0
+    const patch = navPatch(input, dir, count)
+    if (patch) dispatch({ type: 'updateInput', id: input.id, patch })
+  }
+
+  return (
+    <article
+      className={`flex w-[208px] shrink-0 flex-col gap-1.5 rounded-md bg-panel p-2 ${dragOver ? 'outline outline-2 outline-accent' : ''}`}
+      aria-label={`Input ${num}: ${input.name}`}
+      draggable={!renaming}
+      onDragStart={(e) => e.dataTransfer.setData('text/mtmix-input', input.id)}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('text/mtmix-input')) {
+          e.preventDefault()
+          setDragOver(true)
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        setDragOver(false)
+        const id = e.dataTransfer.getData('text/mtmix-input')
+        if (id && id !== input.id) dispatch({ type: 'reorderInput', id, toIndex: index })
+      }}
+    >
+      <div className={`group relative overflow-hidden rounded-[3px] ${ring}`}>
+        <canvas
+          ref={thumb}
+          className="block aspect-video w-full cursor-pointer bg-black"
+          onClick={() => dispatch({ type: 'setPreview', id: input.id })}
+          aria-hidden="true"
+        />
+        <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-bold tabular-nums">{num}</span>
+        <span className="absolute right-1 top-1 rounded bg-black/70 p-1" title={kindLabel}>
+          <Icon size={11} />
+        </span>
+        {(isProgram || isPreview) && (
+          <span
+            className={`absolute bottom-1 left-1 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${isProgram ? 'bg-program text-white' : 'bg-preview text-black'}`}
+          >
+            {isProgram ? 'PGM' : 'PRV'}
+          </span>
+        )}
+        {supportsNav(input) && (
+          <div className="absolute bottom-1 right-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+            <button
+              className="rounded bg-black/75 p-1 hover:bg-black"
+              aria-label={input.kind === 'powerpoint' ? 'Slide trước' : 'Mục trước'}
+              title={input.kind === 'powerpoint' ? 'Slide trước' : 'Mục trước'}
+              onClick={() => navigate(-1)}
+            >
+              <SkipBack size={12} />
+            </button>
+            <button
+              className="rounded bg-black/75 p-1 hover:bg-black"
+              aria-label={input.kind === 'powerpoint' ? 'Slide sau' : 'Mục sau'}
+              title={input.kind === 'powerpoint' ? 'Slide sau' : 'Mục sau'}
+              onClick={() => navigate(1)}
+            >
+              <SkipForward size={12} />
+            </button>
+          </div>
+        )}
+        {input.kind === 'video' && (
+          <div className="absolute bottom-1 right-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+            <button
+              className="rounded bg-black/75 p-1 hover:bg-black"
+              aria-label={input.playing ? 'Tạm dừng video' : 'Phát video'}
+              title={input.playing ? 'Tạm dừng' : 'Phát'}
+              onClick={() => dispatch({ type: 'updateInput', id: input.id, patch: { playing: !input.playing } })}
+            >
+              {input.playing ? <Pause size={12} /> : <Play size={12} />}
+            </button>
+            <button
+              className="rounded bg-black/75 p-1 hover:bg-black"
+              aria-label="Phát lại từ đầu"
+              title="Phát lại từ đầu"
+              onClick={() => dispatch({ type: 'restartVideo', id: input.id })}
+            >
+              <RotateCcw size={12} />
+            </button>
+            <button
+              className={`rounded p-1 hover:bg-black ${input.loop ? 'bg-accent' : 'bg-black/75'}`}
+              aria-label="Lặp lại video"
+              aria-pressed={input.loop}
+              title={input.loop ? 'Lặp: bật' : 'Lặp: tắt'}
+              onClick={() => dispatch({ type: 'updateInput', id: input.id, patch: { loop: !input.loop } })}
+            >
+              <Repeat size={12} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-1">
+        {renaming ? (
+          <input
+            autoFocus
+            className="field !py-0.5 text-[12px]"
+            defaultValue={input.name}
+            aria-label="Tên input"
+            onBlur={(e) => {
+              dispatch({ type: 'renameInput', id: input.id, name: e.target.value })
+              setRenaming(false)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') setRenaming(false)
+            }}
+          />
+        ) : (
+          <button
+            className="min-w-0 flex-1 truncate text-left text-[12px] font-medium hover:text-white"
+            title="Bấm đúp để đổi tên"
+            onDoubleClick={() => setRenaming(true)}
+            onKeyDown={(e) => e.key === 'F2' && setRenaming(true)}
+          >
+            {input.name}
+          </button>
+        )}
+        <button className={btn} aria-label={`Thuộc tính input ${num}`} title="Thuộc tính input" onClick={() => setEditing(input.id)}>
+          <SlidersHorizontal size={13} />
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <button className={btn} aria-label={`Đưa input ${num} vào Preview`} title="Preview" onClick={() => dispatch({ type: 'setPreview', id: input.id })}>
+          <Eye size={13} />
+        </button>
+        <button className={btn} aria-label={`Cut input ${num} lên Program`} title="Cut" onClick={() => dispatch({ type: 'quickPlay', id: input.id, kind: 'cut', now: nowMs() })}>
+          <Scissors size={13} />
+        </button>
+        <button className={btn} aria-label={`Fade input ${num} lên Program`} title="Fade" onClick={() => dispatch({ type: 'quickPlay', id: input.id, kind: 'fade', now: nowMs() })}>
+          <Blend size={13} />
+        </button>
+        <div className="ml-auto flex gap-0.5" role="group" aria-label="Overlay">
+          {Array.from({ length: OVERLAY_COUNT }, (_, ch) => {
+            const slot = overlays[ch]
+            const mine = slot.inputId === input.id
+            const lit = mine && slot.on
+            return (
+              <button
+                key={ch}
+                aria-pressed={lit}
+                aria-label={`Overlay ${ch + 1} cho input ${num}`}
+                title={`Overlay ${ch + 1}${lit ? ' (đang bật)' : ''}`}
+                className={`h-[26px] w-[18px] rounded border text-[11px] font-semibold tabular-nums transition-colors ${
+                  lit ? 'border-accent bg-accent text-white' : mine ? 'border-accent text-accent' : 'border-line text-mute hover:text-ink'
+                }`}
+                onClick={() => dispatch({ type: 'toggleOverlayInput', channel: ch, inputId: input.id })}
+              >
+                {ch + 1}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          className={`${btn} ${input.audio.muted ? '!text-warn' : ''}`}
+          aria-pressed={input.audio.muted}
+          aria-label={input.audio.muted ? `Bật tiếng input ${num}` : `Tắt tiếng input ${num}`}
+          title={input.audio.muted ? 'Đang tắt tiếng' : 'Tắt tiếng'}
+          onClick={() => dispatch({ type: 'updateInput', id: input.id, patch: withAudio(input, { muted: !input.audio.muted }) })}
+        >
+          {input.audio.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={dbToSlider(input.audio.gainDb)}
+          aria-label={`Âm lượng input ${num}`}
+          title={`Âm lượng ${formatDb(toMixerDb(input.audio.gainDb))} dB`}
+          className="min-w-0 flex-1"
+          onChange={(e) => dispatch({ type: 'updateInput', id: input.id, patch: withAudio(input, { gainDb: sliderToDb(Number(e.target.value)) }) })}
+        />
+        <button
+          className={`${btn} btn-danger`}
+          aria-label={`Xoá input ${num}`}
+          title="Xoá input"
+          onClick={() => dispatch({ type: 'removeInput', id: input.id })}
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
+    </article>
+  )
+}
+
+export function InputStrip() {
+  const inputs = useStore((s) => s.production.inputs)
+  return (
+    <section className="flex h-[268px] shrink-0 flex-col border-t border-line bg-bg" aria-label="Danh sách input">
+      <div className="flex h-9 shrink-0 items-center gap-3 px-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wide text-mute">Input ({inputs.length})</h2>
+        <AddMenu />
+        <span className="text-[11px] text-mute">Phím 1–9 đưa input vào Preview. Kéo thả ô để sắp xếp.</span>
+      </div>
+      <div className="flex min-h-0 flex-1 items-start gap-2 overflow-x-auto overflow-y-hidden px-3 pb-2">
+        {inputs.length === 0 && (
+          <div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-line text-mute">
+            Chưa có input. Bấm &quot;Thêm input&quot; để bắt đầu.
+          </div>
+        )}
+        {inputs.map((input, i) => (
+          <Tile key={input.id} input={input} index={i} />
+        ))}
+      </div>
+    </section>
+  )
+}

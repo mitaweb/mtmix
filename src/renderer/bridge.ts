@@ -1,0 +1,57 @@
+import { toFileUrl } from '@shared/fileUrl'
+import type { RemoteInputsApi } from '@shared/remoteInputs'
+import { DEFAULT_SETTINGS, type AppSettings, type MtmixApi, type OutputApi } from '@shared/types'
+
+let memSettings: AppSettings = DEFAULT_SETTINGS
+
+const noOutput: OutputApi = {
+  start: async () => ({ ok: false, error: 'Ghi hình / stream chỉ khả dụng trong ứng dụng MTMix.' }),
+  stop: async () => ({ status: 'idle', logTail: [] }),
+  chunk: () => undefined,
+  onStatus: () => () => undefined
+}
+
+const NO_REMOTE = 'Input này chỉ chạy trong ứng dụng MTMix.'
+const noRemote: RemoteInputsApi = {
+  stream: {
+    start: async () => ({ ok: false, error: NO_REMOTE }),
+    stop: async () => undefined,
+    onData: () => () => undefined,
+    onStatus: () => () => undefined
+  },
+  browser: {
+    start: async () => ({ ok: false, error: NO_REMOTE }),
+    update: async () => undefined,
+    stop: async () => undefined,
+    reload: async () => undefined,
+    interact: async () => undefined
+  },
+  powerpoint: {
+    pick: async () => null,
+    export: async () => ({ ok: false, slides: [], error: NO_REMOTE })
+  }
+}
+
+/** Bản thay thế khi mở renderer trong trình duyệt thường (chỉ để xem giao diện). */
+const browserFallback: MtmixApi = {
+  platform: 'browser',
+  openMediaFiles: async () => [],
+  listScreenSources: async () => [],
+  getSettings: async () => memSettings,
+  updateSettings: async (patch) => {
+    memSettings = { ...memSettings, ...patch, stream: { ...memSettings.stream, ...(patch.stream ?? {}) } }
+    return memSettings
+  },
+  saveProject: async () => null,
+  openProject: async () => null,
+  chooseDirectory: async () => null,
+  pickImageFolder: async () => [],
+  record: noOutput,
+  stream: noOutput,
+  listDisplays: async () => [],
+  fileUrl: toFileUrl,
+  remote: noRemote
+}
+
+export const api: MtmixApi = window.mtmix ?? browserFallback
+export const inElectron = window.mtmix !== undefined

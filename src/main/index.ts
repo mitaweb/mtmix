@@ -1,0 +1,94 @@
+import { app, BrowserWindow, ipcMain, net, protocol } from 'electron'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { FILE_SCHEME } from '@shared/ipc'
+import { fromFileUrl } from '@shared/fileUrl'
+import { registerOutputIpc } from './ffmpeg/ipc'
+import { registerIpc } from './ipc'
+import { registerRemoteInputIpc } from './sources'
+import { configureOutputWindows, registerOutputWindowIpc } from './outputWindow'
+import { toOutputSettings } from './outputSettings'
+import { getSettings, getSettingsSync } from './settings'
+
+// App desktop: cho phép AudioContext chạy không cần cử chỉ người dùng (video có tiếng chạy qua mixer).
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
+let mainWindow: BrowserWindow | null = null
+let disposeRemote: () => Promise<void> = async () => undefined
+
+// Phải đăng ký trước app.ready: scheme đọc file cục bộ cho <video>/<img>
+// (hỗ trợ Range, CORS để canvas không bị "tainted" khi captureStream ở phase 2).
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: FILE_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, bypassCSP: true }
+  }
+])
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1600,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 700,
+    show: false,
+    backgroundColor: '#0B0D12',
+    title: 'MTMix',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false // compositor phải chạy đủ 30fps kể cả khi cửa sổ bị che
+    }
+  })
+
+  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+  // Chỉ cho phép cửa sổ Program output (frameName mtmix-output); link http(s) mở bằng trình duyệt ngoài.
+  configureOutputWindows(mainWindow)
+
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+app.whenReady().then(async () => {
+  await getSettings() // nạp cache để getSettingsSync dùng được
+  protocol.handle(FILE_SCHEME, async (request) => {
+    const path = fromFileUrl(request.url)
+    if (!path) return new Response('Bad request', { status: 400 })
+    try {
+      const res = await net.fetch(pathToFileURL(path).toString(), {
+        headers: request.headers,
+        bypassCustomProtocolHandlers: true
+      })
+      const headers = new Headers(res.headers)
+      headers.set('Access-Control-Allow-Origin', '*')
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
+
+  registerIpc(() => mainWindow)
+  registerOutputWindowIpc(ipcMain)
+  registerOutputIpc(ipcMain, () => mainWindow, () => toOutputSettings(getSettingsSync(), app.getPath('videos')))
+  disposeRemote = registerRemoteInputIpc({ getWindow: () => mainWindow, getFfmpegPath: () => getSettingsSync().ffmpegPath })
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('before-quit', () => void disposeRemote())
+
+app.on('window-all-closed', () => {
+  app.quit()
+})

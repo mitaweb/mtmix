@@ -1,0 +1,49 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { IPC } from '@shared/ipc'
+import { toFileUrl } from '@shared/fileUrl'
+import { OUTPUT_IPC } from '@shared/output'
+import { createRemoteInputsApi } from '@shared/remoteInputs'
+import type { OutputState } from '@shared/output'
+import type { MtmixApi, OutputApi } from '@shared/types'
+
+function outputApi(ch: { start: string; stop: string; chunk: string; status: string }): OutputApi {
+  return {
+    start: () => ipcRenderer.invoke(ch.start),
+    stop: () => ipcRenderer.invoke(ch.stop),
+    chunk: (bytes) => ipcRenderer.send(ch.chunk, bytes),
+    onStatus: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, s: OutputState): void => cb(s)
+      ipcRenderer.on(ch.status, listener)
+      return () => ipcRenderer.removeListener(ch.status, listener)
+    }
+  }
+}
+
+const api: MtmixApi = {
+  platform: process.platform,
+  openMediaFiles: (kind) => ipcRenderer.invoke(IPC.openMedia, kind),
+  listScreenSources: () => ipcRenderer.invoke(IPC.screenSources),
+  getSettings: () => ipcRenderer.invoke(IPC.settingsGet),
+  updateSettings: (patch) => ipcRenderer.invoke(IPC.settingsUpdate, patch),
+  saveProject: (json, path, saveAs = false) => ipcRenderer.invoke(IPC.projectSave, json, path, saveAs),
+  openProject: () => ipcRenderer.invoke(IPC.projectOpen),
+  chooseDirectory: () => ipcRenderer.invoke(IPC.chooseDirectory),
+  pickImageFolder: () => ipcRenderer.invoke(IPC.pickImageFolder),
+  record: outputApi({
+    start: OUTPUT_IPC.recordStart,
+    stop: OUTPUT_IPC.recordStop,
+    chunk: OUTPUT_IPC.recordChunk,
+    status: OUTPUT_IPC.recordStatus
+  }),
+  stream: outputApi({
+    start: OUTPUT_IPC.streamStart,
+    stop: OUTPUT_IPC.streamStop,
+    chunk: OUTPUT_IPC.streamChunk,
+    status: OUTPUT_IPC.streamStatus
+  }),
+  listDisplays: () => ipcRenderer.invoke('output:list-displays'),
+  fileUrl: toFileUrl,
+  remote: createRemoteInputsApi(ipcRenderer)
+}
+
+contextBridge.exposeInMainWorld('mtmix', api)

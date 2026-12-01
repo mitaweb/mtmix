@@ -1,0 +1,51 @@
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface FramePolicyState {
+  /** Số khung đã gửi mà renderer chưa ack. */
+  inFlight: number
+  maxInFlight: number
+  lastSentAt: number
+  minIntervalMs: number
+  /** Vùng bẩn đã bị bỏ qua, phải gộp vào khung gửi kế tiếp. */
+  pending: Rect | null
+}
+
+export type FrameDecision = { action: 'send'; rect: Rect; pending: null } | { action: 'drop'; pending: Rect | null }
+
+export const rectArea = (r: Rect): number => Math.max(0, r.w) * Math.max(0, r.h)
+
+export function unionRect(a: Rect | null, b: Rect | null): Rect | null {
+  if (!a) return b
+  if (!b) return a
+  const x = Math.min(a.x, b.x)
+  const y = Math.min(a.y, b.y)
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
+}
+
+function clip(r: Rect, frame: { w: number; h: number }): Rect | null {
+  const x0 = Math.max(0, Math.floor(r.x))
+  const y0 = Math.max(0, Math.floor(r.y))
+  const x1 = Math.min(frame.w, Math.ceil(r.x + r.w))
+  const y1 = Math.min(frame.h, Math.ceil(r.y + r.h))
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
+}
+
+/**
+ * Quyết định gửi hay bỏ một khung `paint`: bỏ khi renderer chưa theo kịp (inFlight đầy) hoặc khung đến
+ * dày hơn fps đích; vùng bẩn bị bỏ được gộp vào khung sau. Gửi toàn khung khi vùng bẩn > 50% diện tích.
+ */
+export function decideFrame(state: FramePolicyState, dirty: Rect, frame: { w: number; h: number }, now: number): FrameDecision {
+  const merged = unionRect(state.pending, clip(dirty, frame))
+  if (!merged) return { action: 'drop', pending: state.pending }
+  if (state.inFlight >= state.maxInFlight || now - state.lastSentAt < state.minIntervalMs) {
+    return { action: 'drop', pending: merged }
+  }
+  const full: Rect = { x: 0, y: 0, w: frame.w, h: frame.h }
+  const rect = rectArea(merged) > rectArea(full) / 2 ? full : merged
+  return { action: 'send', rect, pending: null }
+}
