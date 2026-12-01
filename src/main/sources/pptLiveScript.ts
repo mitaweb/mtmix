@@ -35,6 +35,7 @@ public static class MtWin {
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -218,6 +219,11 @@ function Place-Window() {
   # Bo thanh tieu de + vien (WS_CAPTION, WS_THICKFRAME, WS_SYSMENU, WS_MINIMIZEBOX, WS_MAXIMIZEBOX): client = cua so.
   $want = $st -band (-bnot 0x00CF0000)
   if ($want -ne $st) { [void][MtWin]::SetWindowLong($h, -16, $want) }
+  # Bam xuyen qua (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE): bam nham vao cua so trinh chieu khong
+  # tam dung video / khong lay focus (lay focus roi bi che thi PowerPoint ngung ve -> hinh den). Alpha 255 = van ve du.
+  $ex = [MtWin]::GetWindowLong($h, -20)
+  $wantEx = $ex -bor 0x00080000 -bor 0x00000020 -bor 0x08000000
+  if ($wantEx -ne $ex) { [void][MtWin]::SetWindowLong($h, -20, $wantEx); [void][MtWin]::SetLayeredWindowAttributes($h, 0, 255, 2) }
   # HWND_BOTTOM, SWP_NOACTIVATE | SWP_FRAMECHANGED
   [void][MtWin]::SetWindowPos($h, [IntPtr]1, 0, 0, $script:winW, $script:winH, 0x0030)
 }
