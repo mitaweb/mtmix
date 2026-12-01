@@ -78,8 +78,6 @@
         "to": "ffmpeg"
       }
     ],
-    "zip": {
-      "artifactName": "MTMix-${version}-win-x64.zip"
-    }
+    "artifactName": "MTMix-${version}-win-x64.${ext}"
   }
 }
