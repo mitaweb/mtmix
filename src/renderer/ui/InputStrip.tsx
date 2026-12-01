@@ -335,7 +335,7 @@ export function InputStrip() {
       <div className="flex h-9 shrink-0 items-center gap-3 px-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-wide text-mute">Input ({inputs.length})</h2>
         <AddMenu />
-        <span className="text-[11px] text-mute">Phím 1–9: Preview. PageDown/PageUp hoặc ←/→: slide PowerPoint, B: màn đen. Kéo ô để sắp xếp hoặc thả lên tab. Chuột phải để chuyển tab.</span>
+        <span className="text-[11px] text-mute">Phím 1–9: Preview. PageDown/PageUp hoặc ←/→: slide PowerPoint, B: màn đen. Tuỳ chỉnh phím tắt ở Cài đặt → Phím tắt. Kéo ô để sắp xếp hoặc thả lên tab. Chuột phải để chuyển tab.</span>
       </div>
       <InputTabs />
       <div

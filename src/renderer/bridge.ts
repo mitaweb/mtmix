@@ -1,6 +1,6 @@
 import { toFileUrl } from '@shared/fileUrl'
 import type { RemoteInputsApi } from '@shared/remoteInputs'
-import { DEFAULT_SETTINGS, type AppSettings, type MtmixApi, type OutputApi } from '@shared/types'
+import { DEFAULT_SETTINGS, type AppSettings, type MtmixApi, type OutputApi, type ShortcutsApi } from '@shared/types'
 
 let memSettings: AppSettings = DEFAULT_SETTINGS
 
@@ -40,6 +40,16 @@ const noRemote: RemoteInputsApi = {
   }
 }
 
+const noShortcuts: ShortcutsApi = {
+  exportFile: async () => null,
+  importFile: async () => null,
+  setSuspended: () => undefined,
+  probe: async () => ({ ok: true }),
+  getGlobalStatus: async () => ({ registered: [], failed: [] }),
+  onGlobalStatus: () => () => undefined,
+  onGlobalTrigger: () => () => undefined
+}
+
 /** Bản thay thế khi mở renderer trong trình duyệt thường (chỉ để xem giao diện). */
 const browserFallback: MtmixApi = {
   platform: 'browser',
@@ -61,7 +71,8 @@ const browserFallback: MtmixApi = {
   onSaveThenClose: () => () => undefined,
   closeNow: () => window.close(),
   fileUrl: toFileUrl,
-  remote: noRemote
+  remote: noRemote,
+  shortcuts: noShortcuts
 }
 
 export const api: MtmixApi = window.mtmix ?? browserFallback

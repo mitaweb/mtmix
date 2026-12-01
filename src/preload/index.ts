@@ -4,7 +4,7 @@ import { toFileUrl } from '@shared/fileUrl'
 import { OUTPUT_IPC } from '@shared/output'
 import { createRemoteInputsApi } from '@shared/remoteInputs'
 import type { OutputState } from '@shared/output'
-import type { MtmixApi, OutputApi } from '@shared/types'
+import type { GlobalShortcutStatus, MtmixApi, OutputApi } from '@shared/types'
 
 function outputApi(ch: { start: string; stop: string; chunk: string; status: string }): OutputApi {
   return {
@@ -50,7 +50,24 @@ const api: MtmixApi = {
   closeNow: () => ipcRenderer.send(IPC.appCloseNow),
   listDisplays: () => ipcRenderer.invoke('output:list-displays'),
   fileUrl: toFileUrl,
-  remote: createRemoteInputsApi(ipcRenderer)
+  remote: createRemoteInputsApi(ipcRenderer),
+  shortcuts: {
+    exportFile: (json) => ipcRenderer.invoke(IPC.shortcutsExport, json),
+    importFile: () => ipcRenderer.invoke(IPC.shortcutsImport),
+    setSuspended: (s) => ipcRenderer.send(IPC.shortcutsSuspend, s),
+    probe: (keys) => ipcRenderer.invoke(IPC.shortcutsProbe, keys),
+    getGlobalStatus: () => ipcRenderer.invoke(IPC.shortcutsStatus),
+    onGlobalStatus: (cb) => {
+      const l = (_e: Electron.IpcRendererEvent, s: GlobalShortcutStatus): void => cb(s)
+      ipcRenderer.on(IPC.shortcutsStatusPush, l)
+      return () => ipcRenderer.removeListener(IPC.shortcutsStatusPush, l)
+    },
+    onGlobalTrigger: (cb) => {
+      const l = (_e: Electron.IpcRendererEvent, id: string): void => cb(id)
+      ipcRenderer.on(IPC.shortcutsTrigger, l)
+      return () => ipcRenderer.removeListener(IPC.shortcutsTrigger, l)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('mtmix', api)

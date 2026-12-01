@@ -1,17 +1,12 @@
 import { app } from 'electron'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
+import { mergeSettings } from '@shared/mergeSettings'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types'
 
 const file = (): string => join(app.getPath('userData'), 'settings.json')
 
-function merge(base: AppSettings, patch: Partial<AppSettings> | undefined): AppSettings {
-  return {
-    ...base,
-    ...patch,
-    stream: { ...base.stream, ...(patch?.stream ?? {}) }
-  }
-}
+const merge = mergeSettings
 
 let cache: AppSettings | null = null
 

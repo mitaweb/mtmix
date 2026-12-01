@@ -1,5 +1,6 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
+import { ShortcutsSettings } from './ShortcutsSettings'
 import type { AppSettings } from '@shared/types'
 import { api } from '../bridge'
 import { useStore } from '../store/useStore'
@@ -17,10 +18,14 @@ export function SettingsDialog() {
 function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () => void; onSave: (p: Partial<AppSettings>) => Promise<void> }) {
   const [draft, setDraft] = useState(initial)
   const [showKey, setShowKey] = useState(false)
+  const [tab, setTab] = useState<'general' | 'shortcuts'>('general')
+  const inputs = useStore((s) => s.production.inputs)
+  const issues = useStore((s) => s.shortcutIssues)
 
   return (
     <Modal
       title="Cài đặt"
+      width={tab === 'shortcuts' ? 'w-[980px]' : undefined}
       onClose={onClose}
       footer={
         <>
@@ -39,7 +44,36 @@ function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () 
         </>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div role="tablist" aria-label="Nhóm cài đặt" className="-mt-1 mb-3 flex gap-1 border-b border-line">
+        {(
+          [
+            ['general', 'Chung'],
+            ['shortcuts', 'Phím tắt']
+          ] as const
+        ).map(([id, text]) => (
+          <button
+            key={id}
+            role="tab"
+            id={`settings-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`settings-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            className={`-mb-px border-b-2 px-3 py-1.5 text-[12px] font-medium ${tab === id ? 'border-accent text-ink' : 'border-transparent text-mute hover:text-ink'}`}
+            onClick={() => setTab(id)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') setTab(id === 'general' ? 'shortcuts' : 'general')
+            }}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      {tab === 'shortcuts' && (
+        <div role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts">
+          <ShortcutsSettings bindings={draft.shortcuts} inputs={inputs} issues={issues} onChange={(shortcuts) => setDraft({ ...draft, shortcuts })} />
+        </div>
+      )}
+      <div role={tab === 'general' ? 'tabpanel' : undefined} id="settings-panel-general" aria-labelledby="settings-tab-general" className={`${tab === 'general' ? 'flex' : 'hidden'} flex-col gap-3`}>
         <label className="block">
           <span className="label">Đường dẫn ffmpeg (để trống = dùng ffmpeg đi kèm phần mềm)</span>
           <input className="field" value={draft.ffmpegPath} placeholder="Dùng ffmpeg đi kèm" spellCheck={false} onChange={(e) => setDraft({ ...draft, ffmpegPath: e.target.value })} />

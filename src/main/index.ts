@@ -9,6 +9,7 @@ import { registerRemoteInputIpc } from './sources'
 import { configureOutputWindows, registerOutputWindowIpc } from './outputWindow'
 import { toOutputSettings } from './outputSettings'
 import { getSettings, getSettingsSync } from './settings'
+import { disposeGlobalShortcuts, registerShortcutIpc } from './shortcuts'
 
 // App desktop: cho phép AudioContext chạy không cần cử chỉ người dùng (video có tiếng chạy qua mixer).
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
@@ -118,6 +119,7 @@ app.whenReady().then(async () => {
   registerOutputWindowIpc(ipcMain)
   registerOutputIpc(ipcMain, () => mainWindow, () => toOutputSettings(getSettingsSync(), app.getPath('videos')))
   disposeRemote = registerRemoteInputIpc({ getWindow: () => mainWindow, getFfmpegPath: () => getSettingsSync().ffmpegPath })
+  registerShortcutIpc(() => mainWindow)
   createWindow()
 
   app.on('activate', () => {
@@ -133,6 +135,8 @@ app.on('before-quit', (e) => {
   e.preventDefault()
   void Promise.race([disposeRemote().catch(() => undefined), new Promise<void>((r) => setTimeout(r, 8000))]).finally(() => app.quit())
 })
+
+app.on('will-quit', disposeGlobalShortcuts)
 
 app.on('window-all-closed', () => {
   app.quit()

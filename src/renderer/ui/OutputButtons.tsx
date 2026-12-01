@@ -1,6 +1,6 @@
 import { AlertTriangle, Circle, Loader2, Radio, Square, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { initOutputs, startOutput, stopOutput } from '../engine/capture/outputs'
+import { initOutputs, startOutputFromSettings, stopOutput } from '../engine/capture/outputs'
 import { formatElapsed, isOutputActive, outputLabel, outputTone, type OutputKind } from '../store/outputs'
 import { useStore } from '../store/useStore'
 
@@ -96,13 +96,7 @@ export function OutputButton({ kind }: { kind: OutputKind }) {
 
   const start = async (): Promise<void> => {
     setPopover(false)
-    const { stream } = useStore.getState().settings
-    await startOutput(
-      kind,
-      kind === 'stream'
-        ? { videoBitsPerSecond: Math.round(stream.bitrateKbps * 1000 * 1.5), audioBitsPerSecond: stream.audioKbps * 1000 }
-        : { videoBitsPerSecond: 8_000_000 }
-    )
+    await startOutputFromSettings(kind)
   }
 
   const onClick = (): void => {

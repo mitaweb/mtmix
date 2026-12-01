@@ -9,7 +9,14 @@ export const IPC = {
   projectSave: 'project:save',
   projectOpen: 'project:open',
   chooseDirectory: 'dialog:directory',
-  pickImageFolder: 'dialog:image-folder'
+  pickImageFolder: 'dialog:image-folder',
+  shortcutsExport: 'shortcuts:export',
+  shortcutsImport: 'shortcuts:import',
+  shortcutsSuspend: 'shortcuts:suspend',
+  shortcutsProbe: 'shortcuts:probe',
+  shortcutsStatus: 'shortcuts:status',
+  shortcutsStatusPush: 'shortcuts:status-push',
+  shortcutsTrigger: 'shortcuts:trigger'
 } as const
 
 /** Scheme tuỳ chỉnh để renderer đọc file cục bộ (video có Range). */

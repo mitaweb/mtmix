@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { defaultTitleTemplate, type TitleTemplateKind } from '@shared/inputKinds2'
-import { DEFAULT_SETTINGS, type AppSettings, type InputConfig, type InputKind } from '@shared/types'
+import { DEFAULT_SETTINGS, type AppSettings, type GlobalShortcutIssue, type InputConfig, type InputKind } from '@shared/types'
 import type { OutputState } from '@shared/output'
 import { api } from '../bridge'
 import { DEFAULT_AUDIO_STATE, audioReducer, type AudioAction, type AudioState } from './audio'
@@ -28,6 +28,8 @@ interface AppState {
   settingsOpen: boolean
   settings: AppSettings
   toast: string | null
+  /** Phím toàn cục không đăng ký được (ứng dụng khác đang giữ...). */
+  shortcutIssues: GlobalShortcutIssue[]
 
   dispatch: (a: ProductionAction) => void
   dispatchAudio: (a: AudioAction) => void
@@ -36,6 +38,7 @@ interface AppState {
   setEditing: (id: string | null) => void
   setSettingsOpen: (open: boolean) => void
   showToast: (msg: string) => void
+  setShortcutIssues: (issues: GlobalShortcutIssue[]) => void
 
   addInputOfKind: (kind: InputKind, template?: TitleTemplateKind) => Promise<void>
   saveProject: (saveAs?: boolean) => Promise<void>
@@ -81,6 +84,7 @@ export const useStore = create<AppState>((set, get) => ({
   settingsOpen: false,
   settings: DEFAULT_SETTINGS,
   toast: null,
+  shortcutIssues: [],
 
   dispatch: (a) =>
     set((s) => {
@@ -98,6 +102,7 @@ export const useStore = create<AppState>((set, get) => ({
   setFps: (fps) => set({ fps }),
   setEditing: (editingId) => set({ editingId }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setShortcutIssues: (shortcutIssues) => set({ shortcutIssues }),
   showToast: (msg) => {
     set({ toast: msg })
     clearTimeout(toastTimer)
