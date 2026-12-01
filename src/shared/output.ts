@@ -53,3 +53,9 @@ export const OUTPUT_IPC = {
   streamStop: 'stream:stop',
   streamStatus: 'stream:status'
 } as const
+
+/** Codec của luồng MediaRecorder đưa vào ffmpeg (main đánh hơi từ chunk đầu tiên) để chọn copy hay transcode. */
+export interface InputInfo {
+  video: 'h264' | 'vp8' | 'vp9' | 'av1' | 'unknown'
+  audio: 'aac' | 'opus' | 'unknown'
+}

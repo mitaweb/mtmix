@@ -1,6 +1,6 @@
 {
   "name": "mtmix",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MTMix - phần mềm sản xuất video trực tiếp",
   "main": "./out/main/index.js",
   "private": true,

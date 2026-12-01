@@ -125,7 +125,7 @@ export type MediaKind = 'image' | 'video' | 'audio'
 export interface OutputApi {
   start(): Promise<OutputStartResult>
   stop(): Promise<OutputState>
-  /** Gửi một chunk WebM (phải start() trước; chunk đầu mang header). */
+  /** Gửi một chunk WebM / MP4 (H.264) (phải start() trước; chunk đầu mang header). */
   chunk(bytes: Uint8Array): void
   /** Đăng ký nhận trạng thái; trả về hàm huỷ đăng ký. */
   onStatus(cb: (s: OutputState) => void): () => void
@@ -195,8 +195,12 @@ export interface MtmixApi {
   stream: OutputApi
   /** Báo cho main biết dự án có thay đổi chưa lưu (để hỏi khi đóng cửa sổ). */
   setDirty(dirty: boolean): void
+  /** Báo main đang Ghi / Stream: chặn máy ngủ và nâng ưu tiên tiến trình trong lúc live. */
+  setLive(active: boolean): void
   /** Main yêu cầu lưu rồi đóng (người dùng chọn "Lưu" khi thoát); trả về hàm huỷ đăng ký. */
   onSaveThenClose(cb: () => void): () => void
+  /** Cửa sổ chính bị thu nhỏ / ẩn (false) hay hiện lại (true): giao diện ngừng vẽ Preview + thumbnail khi không ai nhìn. */
+  onWindowVisible(cb: (visible: boolean) => void): () => void
   /** Đóng cửa sổ ngay, không hỏi lại. */
   closeNow(): void
   /** Danh sách màn hình cho cửa sổ output fullscreen. */

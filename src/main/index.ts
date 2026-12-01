@@ -1,10 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, powerSaveBlocker, protocol } from 'electron'
+import { constants as osConstants, getPriority, setPriority } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FILE_SCHEME, IPC } from '@shared/ipc'
 import { fromFileUrl } from '@shared/fileUrl'
 import { registerOutputIpc } from './ffmpeg/ipc'
 import { registerIpc } from './ipc'
+import { createLiveGuard } from './liveGuard'
 import { registerRemoteInputIpc } from './sources'
 import { configureOutputWindows, registerOutputWindowIpc } from './outputWindow'
 import { toOutputSettings } from './outputSettings'
@@ -14,6 +16,12 @@ import { registerUpdaterIpc } from './updater/service'
 
 // App desktop: cho phép AudioContext chạy không cần cử chỉ người dùng (video có tiếng chạy qua mixer).
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+// Live: cửa sổ bị che / thu nhỏ vẫn phải giữ nhịp vẽ, giải mã video và hẹn giờ. Windows 11 che cửa sổ (occlusion)
+// sẽ tạm dừng compositor; các cờ dưới đây tắt việc "hạ ưu tiên nền" đó. (GPU raster / zero-copy đã bật mặc định nên không thêm cờ GPU.)
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.commandLine.appendSwitch('disable-background-timer-throttling')
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
 let mainWindow: BrowserWindow | null = null
 let allowClose = false
@@ -49,6 +57,15 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  // Báo renderer khi cửa sổ thu nhỏ / hiện lại để nó bỏ vẽ phần giao diện (Preview, thumbnail); Program vẫn chạy.
+  const notifyVisible = (): void => {
+    const w = mainWindow
+    if (w && !w.isDestroyed()) w.webContents.send(IPC.appWindowVisible, w.isVisible() && !w.isMinimized())
+  }
+  mainWindow.on('minimize', notifyVisible)
+  mainWindow.on('restore', notifyVisible)
+  mainWindow.on('show', notifyVisible)
+  mainWindow.on('hide', notifyVisible)
   // Đóng cửa sổ khi dự án chưa lưu: hỏi Lưu / Không lưu / Huỷ (beforeunload trong Electron chỉ chặn im lặng).
   allowClose = false
   projectDirty = false
@@ -117,6 +134,15 @@ app.whenReady().then(async () => {
     allowClose = true
     mainWindow?.close()
   })
+  const liveGuard = createLiveGuard({
+    startBlocker: () => powerSaveBlocker.start('prevent-display-sleep'),
+    stopBlocker: (id) => powerSaveBlocker.stop(id),
+    getPids: () => [process.pid, ...app.getAppMetrics().map((m) => m.pid)],
+    getPriority,
+    setPriority,
+    above: osConstants.priority.PRIORITY_ABOVE_NORMAL
+  })
+  ipcMain.on(IPC.appSetLive, (_e, active: unknown) => liveGuard.set(active === true))
   registerOutputWindowIpc(ipcMain)
   registerOutputIpc(ipcMain, () => mainWindow, () => toOutputSettings(getSettingsSync(), app.getPath('videos')))
   disposeRemote = registerRemoteInputIpc({ getWindow: () => mainWindow, getFfmpegPath: () => getSettingsSync().ffmpegPath })

@@ -41,10 +41,14 @@ export function initOutputs(): void {
 }
 
 export interface StartOptions {
-  /** Bitrate video của MediaRecorder (bps). */
+  /** Bitrate video đầu ra mong muốn (bps). */
   videoBitsPerSecond?: number
   audioBitsPerSecond?: number
 }
+
+/** Bitrate ghi hình khi đầu vào là H.264 phần cứng (copy thẳng, không nén lại): cao hơn x264 CRF 20 để giữ chất lượng. */
+export const RECORD_VIDEO_BPS = 12_000_000
+export const RECORD_AUDIO_BPS = 192_000
 
 export async function startOutput(kind: OutputKind, opts: StartOptions = {}): Promise<{ ok: boolean; error?: string; path?: string }> {
   if (starting.has(kind) || captures[kind] || isOutputActive(current(kind).status)) return { ok: false, error: 'Đang chạy rồi.' }
@@ -61,7 +65,7 @@ export async function startOutput(kind: OutputKind, opts: StartOptions = {}): Pr
       useStore.getState().setOutputState(kind, { status: 'error', error: res.error ?? 'Không khởi động được.', logTail: [] })
       return res
     }
-    const capture = new ProgramCapture(programCanvas, mixer.output, opts)
+    const capture = new ProgramCapture(programCanvas, mixer.output, { ...opts, kind })
     captures[kind] = capture
     capture.start((bytes) => ch.chunk(bytes))
     return res
@@ -94,7 +98,7 @@ export function startOutputFromSettings(kind: OutputKind): Promise<{ ok: boolean
   return startOutput(
     kind,
     kind === 'stream'
-      ? { videoBitsPerSecond: Math.round(stream.bitrateKbps * 1000 * 1.5), audioBitsPerSecond: stream.audioKbps * 1000 }
-      : { videoBitsPerSecond: 8_000_000 }
+      ? { videoBitsPerSecond: stream.bitrateKbps * 1000, audioBitsPerSecond: stream.audioKbps * 1000 }
+      : { videoBitsPerSecond: RECORD_VIDEO_BPS, audioBitsPerSecond: RECORD_AUDIO_BPS }
   )
 }

@@ -1,11 +1,14 @@
-import { BrowserWindow, MessageChannelMain, type MessagePortMain, type NativeImage, type Session, type WebContents } from 'electron'
+import { BrowserWindow, MessageChannelMain, sharedTexture, type MessagePortMain, type NativeImage, type OffscreenSharedTexture, type Session, type WebContents } from 'electron'
 import { statSync, watch, type FSWatcher } from 'node:fs'
 import { win32 } from 'node:path'
+import { paintFpsFor, type PaintLevel } from '../../shared/paintRate'
 import {
   browserAutoReload,
   REMOTE_IPC,
   type BrowserAckMsg,
   type BrowserFrameMsg,
+  type BrowserRateMsg,
+  type BrowserTextureMeta,
   type BrowserInput,
   type BrowserStatusMsg,
   type StartResult
@@ -13,9 +16,22 @@ import {
 import { buildInjectedCss, isNavigationAllowed, normalizeBrowserInput, validateBrowserUrl } from './browserConfig'
 import { BROWSER_WATCH_DEBOUNCE_MS, createDebouncer, shouldIgnoreChange } from './browserWatch'
 import { PendingCapture } from './browserAudio'
-import { decideFrame, type FramePolicyState, type Rect } from './frameDrop'
+import { decideFrame, FrameMailbox, type FramePolicyState, type Rect } from './frameDrop'
 
 const MAX_IN_FLIGHT = 2
+/** Số lần gửi texture lỗi liên tiếp thì bỏ đường GPU, chuyển sang BGRA qua MessagePort. */
+const MAX_TEXTURE_ERRORS = 5
+/** Số paint liên tiếp không kèm texture thì coi là GPU/driver không cấp shared texture (paint đầu tiên có thể rỗng). */
+const MAX_TEXTURE_MISSING = 4
+
+interface TextureItem {
+  tex: OffscreenSharedTexture
+  seq: number
+}
+
+/** Đường GPU hỏng (không có texture / gửi lỗi) ở lần chạy này: các input sau dùng thẳng đường BGRA. */
+let textureBroken = false
+const textureApiPresent = (): boolean => typeof sharedTexture?.importSharedTexture === 'function'
 
 interface Entry {
   config: BrowserInput
@@ -28,6 +44,15 @@ interface Entry {
   frameW: number
   frameH: number
   closed: boolean
+  /** 'texture': khung GPU (shared texture, không sao chép); 'bitmap': BGRA qua MessagePort (dự phòng). */
+  mode: 'texture' | 'bitmap'
+  mailbox: FrameMailbox<TextureItem> | null
+  textureErrors: number
+  /** Số paint liên tiếp không kèm texture dù đang ở chế độ GPU. */
+  textureMissing: number
+  /** Mức vẽ do renderer yêu cầu theo nơi source được nhìn thấy (paintRate.ts). */
+  level: PaintLevel
+  renderer: WebContents
   /** Thư mục của tệp HTML cục bộ (gốc khoá điều hướng file:); null với trang http(s). */
   rootDir: string | null
   stopWatch: (() => void) | null
@@ -85,7 +110,7 @@ export class BrowserHost {
   private readonly pending = new PendingCapture()
   private readonly handledSessions = new WeakSet<Session>()
 
-  async start(config: BrowserInput, renderer: WebContents): Promise<StartResult> {
+  async start(config: BrowserInput, renderer: WebContents, forceBitmap = false): Promise<StartResult> {
     const url = validateBrowserUrl(config.url)
     if (!url.ok) return { ok: false, error: url.error }
     if (url.local) {
@@ -96,6 +121,7 @@ export class BrowserHost {
     const cfg = normalizeBrowserInput(config)
 
     const partition = partitionOf(cfg.id)
+    const mode: Entry['mode'] = textureBroken || forceBitmap || !textureApiPresent() ? 'bitmap' : 'texture'
     const win = new BrowserWindow({
       show: false,
       width: cfg.width,
@@ -106,7 +132,7 @@ export class BrowserHost {
       frame: false,
       transparent: cfg.transparent,
       backgroundColor: cfg.transparent ? '#00000000' : '#ffffffff',
-      webPreferences: { ...SANDBOX_PREFS, offscreen: true, partition }
+      webPreferences: { ...SANDBOX_PREFS, offscreen: mode === 'texture' ? { useSharedTexture: true } : true, partition }
     })
     // Ép lại kích thước sau khi tạo (Windows đã kẹp lúc tạo cửa sổ).
     win.setContentSize(cfg.width, cfg.height)
@@ -128,13 +154,25 @@ export class BrowserHost {
       frameW: 0,
       frameH: 0,
       closed: false,
+      mode,
+      mailbox: null,
+      textureErrors: 0,
+      textureMissing: 0,
+      level: 'full',
+      renderer,
       rootDir: url.local?.dir ?? null,
       stopWatch: null
     }
     this.entries.set(cfg.id, entry)
 
+    if (mode === 'texture') entry.mailbox = this.createMailbox(entry)
+
     port1.on('message', (e) => {
-      const m = e.data as BrowserAckMsg
+      const m = e.data as BrowserAckMsg | BrowserRateMsg
+      if (m?.type === 'rate') {
+        this.setLevel(entry, m.level)
+        return
+      }
       if (m?.type !== 'ack') return
       entry.policy.inFlight = Math.max(0, entry.policy.inFlight - 1)
       this.flushPending(entry) // khung bị bỏ trong lúc chờ phải được bù ngay khi renderer rảnh
@@ -148,7 +186,18 @@ export class BrowserHost {
     }
     status({ type: 'status', status: 'loading' })
 
-    wc.on('paint', (_e, dirty, image) => this.onPaint(entry, dirty, image))
+    wc.on('paint', (ev, dirty, image) => {
+      const tex = ev.texture
+      if (tex) {
+        entry.textureMissing = 0
+        if (entry.mailbox && !entry.closed) entry.mailbox.push({ tex, seq: ++entry.seq })
+        else tex.release()
+      } else if (entry.mode === 'texture') {
+        if (++entry.textureMissing >= MAX_TEXTURE_MISSING) this.fallbackToBitmap(entry, `paint không kèm texture (dirty ${JSON.stringify(dirty)}, ảnh ${JSON.stringify(image.getSize())}, seq ${entry.seq})`) // GPU/driver không cấp shared texture
+      } else {
+        this.onPaint(entry, dirty, image)
+      }
+    })
     wc.on('did-start-loading', () => {
       entry.cssKey = null // điều hướng/tải lại xoá CSS đã chèn: khoá cũ không còn hiệu lực
       status({ type: 'status', status: 'loading' })
@@ -189,7 +238,7 @@ export class BrowserHost {
     if (wantWatch && !e.stopWatch) this.startWatch(e)
     else if (!wantWatch) this.stopWatch(e)
     e.policy.minIntervalMs = this.interval(cfg.fps)
-    e.win.webContents.setFrameRate(cfg.fps)
+    e.win.webContents.setFrameRate(paintFpsFor(e.level, cfg.fps))
     await this.applyCss(e)
   }
 
@@ -262,6 +311,7 @@ export class BrowserHost {
     this.entries.delete(id)
     e.closed = true
     this.stopWatch(e)
+    e.mailbox?.close()
     e.lastImage = null
     try {
       e.port.close()
@@ -325,6 +375,55 @@ export class BrowserHost {
     } catch {
       /* trang đang điều hướng */
     }
+  }
+
+  private createMailbox(e: Entry): FrameMailbox<TextureItem> {
+    return new FrameMailbox<TextureItem>(
+      {
+        send: async (item) => {
+          let imported: Electron.SharedTextureImported
+          try {
+            imported = sharedTexture.importSharedTexture({ textureInfo: item.tex.textureInfo, allReferencesReleased: () => item.tex.release() })
+          } catch (err) {
+            item.tex.release()
+            throw err
+          }
+          try {
+            const meta: BrowserTextureMeta = { id: e.config.id, seq: item.seq }
+            await sharedTexture.sendSharedTexture({ frame: e.renderer.mainFrame, importedSharedTexture: imported }, meta)
+            e.textureErrors = 0
+          } finally {
+            imported.release()
+          }
+        },
+        discard: (item) => item.tex.release(),
+        onError: (err) => {
+          if (e.closed || e.mode !== 'texture') return
+          if (++e.textureErrors >= MAX_TEXTURE_ERRORS) this.fallbackToBitmap(e, `gửi texture lỗi: ${(err as Error)?.message ?? err}`)
+        }
+      },
+      MAX_IN_FLIGHT
+    )
+  }
+
+  /** Bỏ đường GPU: dựng lại cửa sổ ở chế độ BGRA (cùng id, cùng cổng nhận mới). */
+  private fallbackToBitmap(e: Entry, why: string): void {
+    if (e.closed || e.mode !== 'texture') return
+    console.warn(`[MTMix] ${e.config.id}: tắt đường shared texture (${why}); dùng BGRA.`)
+    textureBroken = true
+    e.mode = 'bitmap' // chặn gọi lại trong lúc dựng lại
+    const { config, renderer } = e
+    if (renderer.isDestroyed()) return
+    void this.start(config, renderer, true)
+  }
+
+  /** Renderer báo mức nhìn thấy mới: đổi tốc độ vẽ offscreen; lên 'full' thì vẽ lại ngay để khỏi hiện khung cũ. */
+  private setLevel(e: Entry, level: PaintLevel): void {
+    if (e.closed || e.win.isDestroyed() || level === e.level) return
+    e.level = level
+    const wc = e.win.webContents
+    wc.setFrameRate(paintFpsFor(level, e.config.fps))
+    if (level === 'full') wc.invalidate()
   }
 
   private onPaint(e: Entry, dirty: Electron.Rectangle, image: NativeImage): void {

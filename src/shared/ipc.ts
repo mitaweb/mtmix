@@ -1,5 +1,7 @@
 export const IPC = {
   appSetDirty: 'app:set-dirty',
+  appSetLive: 'app:set-live',
+  appWindowVisible: 'app:window-visible',
   appSaveThenClose: 'app:save-then-close',
   appCloseNow: 'app:close-now',
   openMedia: 'media:open',
