@@ -1,10 +1,19 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
 import { ShortcutsSettings } from './ShortcutsSettings'
+import { UpdateSettings } from './UpdateSettings'
+import { hasPendingUpdate, useUpdater } from '../store/updater'
 import type { AppSettings } from '@shared/types'
 import { api } from '../bridge'
 import { useStore } from '../store/useStore'
 import { Modal } from './Modal'
+
+type TabId = 'general' | 'shortcuts' | 'update'
+const TABS: ReadonlyArray<readonly [TabId, string]> = [
+  ['general', 'Chung'],
+  ['shortcuts', 'Phím tắt'],
+  ['update', 'Cập nhật']
+]
 
 export function SettingsDialog() {
   const open = useStore((s) => s.settingsOpen)
@@ -18,7 +27,8 @@ export function SettingsDialog() {
 function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () => void; onSave: (p: Partial<AppSettings>) => Promise<void> }) {
   const [draft, setDraft] = useState(initial)
   const [showKey, setShowKey] = useState(false)
-  const [tab, setTab] = useState<'general' | 'shortcuts'>('general')
+  const [tab, setTab] = useState<TabId>('general')
+  const pendingUpdate = useUpdater((s) => hasPendingUpdate(s.state))
   const inputs = useStore((s) => s.production.inputs)
   const issues = useStore((s) => s.shortcutIssues)
 
@@ -45,12 +55,7 @@ function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () 
       }
     >
       <div role="tablist" aria-label="Nhóm cài đặt" className="-mt-1 mb-3 flex gap-1 border-b border-line">
-        {(
-          [
-            ['general', 'Chung'],
-            ['shortcuts', 'Phím tắt']
-          ] as const
-        ).map(([id, text]) => (
+        {TABS.map(([id, text]) => (
           <button
             key={id}
             role="tab"
@@ -61,16 +66,25 @@ function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () 
             className={`-mb-px border-b-2 px-3 py-1.5 text-[12px] font-medium ${tab === id ? 'border-accent text-ink' : 'border-transparent text-mute hover:text-ink'}`}
             onClick={() => setTab(id)}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') setTab(id === 'general' ? 'shortcuts' : 'general')
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                const i = TABS.findIndex(([t]) => t === id)
+                setTab(TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0])
+              }
             }}
           >
             {text}
+            {id === 'update' && pendingUpdate && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" aria-label="Có bản mới" />}
           </button>
         ))}
       </div>
       {tab === 'shortcuts' && (
         <div role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts">
           <ShortcutsSettings bindings={draft.shortcuts} inputs={inputs} issues={issues} onChange={(shortcuts) => setDraft({ ...draft, shortcuts })} />
+        </div>
+      )}
+      {tab === 'update' && (
+        <div role="tabpanel" id="settings-panel-update" aria-labelledby="settings-tab-update">
+          <UpdateSettings autoCheck={draft.autoCheckUpdates} onAutoCheck={(autoCheckUpdates) => setDraft({ ...draft, autoCheckUpdates })} />
         </div>
       )}
       <div role={tab === 'general' ? 'tabpanel' : undefined} id="settings-panel-general" aria-labelledby="settings-tab-general" className={`${tab === 'general' ? 'flex' : 'hidden'} flex-col gap-3`}>

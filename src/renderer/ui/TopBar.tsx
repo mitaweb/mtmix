@@ -1,4 +1,5 @@
 import { FolderOpen, Save, SaveAll, Settings } from 'lucide-react'
+import { hasPendingUpdate, useUpdater } from '../store/updater'
 import { useStore } from '../store/useStore'
 
 function Logo() {
@@ -17,6 +18,7 @@ export function TopBar() {
   const saveProject = useStore((s) => s.saveProject)
   const openProject = useStore((s) => s.openProject)
   const setSettingsOpen = useStore((s) => s.setSettingsOpen)
+  const pendingUpdate = useUpdater((s) => hasPendingUpdate(s.state))
   const name = projectPath ? (projectPath.split(/[\\/]/).pop() ?? projectPath) : 'Dự án chưa đặt tên'
 
   return (
@@ -44,8 +46,9 @@ export function TopBar() {
         )}
       </span>
       <div className="flex-1" />
-      <button className="btn" onClick={() => setSettingsOpen(true)} title="Cài đặt" aria-label="Mở cài đặt">
+      <button className="btn relative" onClick={() => setSettingsOpen(true)} title={pendingUpdate ? 'Cài đặt — có bản cập nhật mới' : 'Cài đặt'} aria-label={pendingUpdate ? 'Mở cài đặt (có bản cập nhật mới)' : 'Mở cài đặt'}>
         <Settings size={14} /> Cài đặt
+        {pendingUpdate && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-panel bg-accent" data-testid="update-badge" />}
       </button>
     </header>
   )

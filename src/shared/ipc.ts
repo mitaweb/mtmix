@@ -16,7 +16,13 @@ export const IPC = {
   shortcutsProbe: 'shortcuts:probe',
   shortcutsStatus: 'shortcuts:status',
   shortcutsStatusPush: 'shortcuts:status-push',
-  shortcutsTrigger: 'shortcuts:trigger'
+  shortcutsTrigger: 'shortcuts:trigger',
+  updaterInfo: 'updater:info',
+  updaterCheck: 'updater:check',
+  updaterDownload: 'updater:download',
+  updaterCancel: 'updater:cancel',
+  updaterInstall: 'updater:install',
+  updaterState: 'updater:state'
 } as const
 
 /** Scheme tuỳ chỉnh để renderer đọc file cục bộ (video có Range). */

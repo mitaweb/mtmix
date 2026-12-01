@@ -12,6 +12,7 @@ import { StatusBar } from './StatusBar'
 import { TopBar } from './TopBar'
 import { TransitionColumn } from './TransitionColumn'
 import { useShortcuts } from './useShortcuts'
+import { useUpdater } from '../store/updater'
 
 export function App() {
   const programName = useStore((s) => s.production.inputs.find((i) => i.id === s.production.programId)?.name ?? 'Trống')
@@ -19,6 +20,8 @@ export function App() {
   const loadSettings = useStore((s) => s.loadSettings)
 
   useShortcuts()
+
+  useEffect(() => useUpdater.getState().init(), [])
 
   useEffect(() => {
     startEngine()

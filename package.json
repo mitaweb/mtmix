@@ -1,6 +1,6 @@
 {
   "name": "mtmix",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MTMix - phần mềm sản xuất video trực tiếp",
   "main": "./out/main/index.js",
   "private": true,
@@ -12,7 +12,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "dist": "npm run build && npm run prepare-ffmpeg && electron-builder --win",
-    "prepare-ffmpeg": "node scripts/prepare-ffmpeg.mjs"
+    "prepare-ffmpeg": "node scripts/prepare-ffmpeg.mjs",
+    "release": "node scripts/publish-release.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

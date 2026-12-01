@@ -3,6 +3,7 @@
 import { cloneDefaultBindings, type Binding } from './shortcuts'
 import type { ExtraInputConfig, ExtraInputKind } from './inputKinds2'
 import type { OutputStartResult, OutputState } from './output'
+import type { UpdaterInfo, UpdateState } from './update'
 import type { RemoteInputConfig, RemoteInputKind, RemoteInputsApi } from './remoteInputs'
 
 export type InputKind = 'camera' | 'screen' | 'video' | 'image' | 'color' | 'title' | ExtraInputKind | RemoteInputKind
@@ -106,6 +107,8 @@ export interface AppSettings {
   stream: StreamSettings
   /** Phím tắt (theo máy, không nằm trong dự án). */
   shortcuts: Binding[]
+  /** Tự kiểm tra bản cập nhật (yên lặng) sau khi mở app. */
+  autoCheckUpdates: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -113,7 +116,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recordDir: '',
   recordPattern: 'MTMix-yyyyMMdd-HHmmss',
   stream: { url: 'rtmp://localhost/live', key: '', bitrateKbps: 4500, audioKbps: 160 },
-  shortcuts: cloneDefaultBindings()
+  shortcuts: cloneDefaultBindings(),
+  autoCheckUpdates: true
 }
 
 export type MediaKind = 'image' | 'video' | 'audio'
@@ -145,6 +149,18 @@ export interface GlobalShortcutIssue {
 export interface GlobalShortcutStatus {
   registered: string[]
   failed: GlobalShortcutIssue[]
+}
+
+/** Cập nhật qua GitHub Releases (main process lo kiểm tra / tải / cài). */
+export interface UpdaterApi {
+  getInfo(): Promise<UpdaterInfo>
+  check(): Promise<UpdateState>
+  /** Tải + kiểm tra bản mới; trả về trạng thái cuối (ready hoặc error). */
+  download(): Promise<UpdateState>
+  cancel(): void
+  /** Thoát app và chạy bước cài (chỉ khi state là 'ready'). */
+  install(): Promise<{ ok: boolean; error?: string }>
+  onState(cb: (s: UpdateState) => void): () => void
 }
 
 export interface ShortcutsApi {
@@ -190,4 +206,5 @@ export interface MtmixApi {
   /** Input từ xa: luồng mạng, trình duyệt web, PowerPoint (main process). */
   remote: RemoteInputsApi
   shortcuts: ShortcutsApi
+  updater: UpdaterApi
 }

@@ -4,6 +4,7 @@ import { toFileUrl } from '@shared/fileUrl'
 import { OUTPUT_IPC } from '@shared/output'
 import { createRemoteInputsApi } from '@shared/remoteInputs'
 import type { OutputState } from '@shared/output'
+import type { UpdateState } from '@shared/update'
 import type { GlobalShortcutStatus, MtmixApi, OutputApi } from '@shared/types'
 
 function outputApi(ch: { start: string; stop: string; chunk: string; status: string }): OutputApi {
@@ -51,6 +52,18 @@ const api: MtmixApi = {
   listDisplays: () => ipcRenderer.invoke('output:list-displays'),
   fileUrl: toFileUrl,
   remote: createRemoteInputsApi(ipcRenderer),
+  updater: {
+    getInfo: () => ipcRenderer.invoke(IPC.updaterInfo),
+    check: () => ipcRenderer.invoke(IPC.updaterCheck),
+    download: () => ipcRenderer.invoke(IPC.updaterDownload),
+    cancel: () => ipcRenderer.send(IPC.updaterCancel),
+    install: () => ipcRenderer.invoke(IPC.updaterInstall),
+    onState: (cb) => {
+      const l = (_e: Electron.IpcRendererEvent, s: UpdateState): void => cb(s)
+      ipcRenderer.on(IPC.updaterState, l)
+      return () => ipcRenderer.removeListener(IPC.updaterState, l)
+    }
+  },
   shortcuts: {
     exportFile: (json) => ipcRenderer.invoke(IPC.shortcutsExport, json),
     importFile: () => ipcRenderer.invoke(IPC.shortcutsImport),
