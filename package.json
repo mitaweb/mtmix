@@ -11,7 +11,8 @@
     "preview": "electron-vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "dist": "npm run build && electron-builder --win"
+    "dist": "npm run build && npm run prepare-ffmpeg && electron-builder --win",
+    "prepare-ffmpeg": "node scripts/prepare-ffmpeg.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -50,13 +51,13 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "zip",
           "arch": [
             "x64"
           ]
         },
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
@@ -71,8 +72,14 @@
       "shortcutName": "MTMix",
       "artifactName": "MTMix-Setup-${version}.exe"
     },
-    "portable": {
-      "artifactName": "MTMix-Portable-${version}.exe"
+    "extraResources": [
+      {
+        "from": "vendor/ffmpeg",
+        "to": "ffmpeg"
+      }
+    ],
+    "zip": {
+      "artifactName": "MTMix-${version}-win-x64.zip"
     }
   }
 }

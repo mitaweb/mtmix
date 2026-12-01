@@ -24,7 +24,13 @@ const CONFIG_ACTIONS = new Set<ProductionAction['type']>([
   'updateInput',
   'assignOverlay',
   'toggleOverlayInput',
-  'setDuration'
+  'setDuration',
+  'createTab',
+  'renameTab',
+  'deleteTab',
+  'moveTab',
+  'assignInputToTab',
+  'unassignInputFromTab'
 ])
 
 interface AppState {
@@ -119,12 +125,18 @@ export const useStore = create<AppState>((set, get) => ({
     const sameKind = production.inputs.filter(
       (i) => i.kind === kind && (kind !== 'titleTemplate' || (i as { template?: string }).template === template)
     ).length
+    /** Thêm input; đang ở một tab riêng thì tự gán input vào tab đó. */
+    const add = (input: InputConfig): void => {
+      dispatch({ type: 'addInput', input })
+      const tabId = get().production.activeTabId
+      if (tabId) dispatch({ type: 'assignInputToTab', tabId, inputId: input.id })
+    }
     const numbered = (base: string): string => (sameKind > 0 ? `${base} ${sameKind + 1}` : base)
 
     if (kind === 'image' || kind === 'video') {
       const paths = await api.openMediaFiles(kind)
       for (const path of paths) {
-        dispatch({ type: 'addInput', input: makeInput(kind, crypto.randomUUID(), { path, name: basename(path) }) })
+        add(makeInput(kind, crypto.randomUUID(), { path, name: basename(path) }))
       }
       return
     }
@@ -132,11 +144,11 @@ export const useStore = create<AppState>((set, get) => ({
     if (kind === 'titleTemplate') {
       const t = template ?? 'ticker'
       const name = numbered(TEMPLATE_NAMES[t])
-      dispatch({ type: 'addInput', input: defaultTitleTemplate(t, id, name) as InputConfig })
+      add(defaultTitleTemplate(t, id, name) as InputConfig)
       get().setEditing(id)
       return
     }
-    dispatch({ type: 'addInput', input: makeInput(kind, id, { name: numbered(DEFAULT_NAMES[kind]) }) })
+    add(makeInput(kind, id, { name: numbered(DEFAULT_NAMES[kind]) }))
     if (NEEDS_SETUP.has(kind)) get().setEditing(id)
   },
 
@@ -173,7 +185,8 @@ export const useStore = create<AppState>((set, get) => ({
         inputs: p.inputs,
         overlays: p.overlays,
         durationMs: p.durationMs,
-        tbarKind: p.tbarKind
+        tbarKind: p.tbarKind,
+        tabs: p.tabs
       })
       get().dispatchAudio({ type: 'loadAudio', audio: p.masterAudio })
       set({ projectPath: file.path, dirty: false })

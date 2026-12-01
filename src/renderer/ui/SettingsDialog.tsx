@@ -41,8 +41,8 @@ function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () 
     >
       <div className="flex flex-col gap-3">
         <label className="block">
-          <span className="label">Đường dẫn ffmpeg (để trống = tìm trên PATH)</span>
-          <input className="field" value={draft.ffmpegPath} placeholder="C:\ffmpeg\bin\ffmpeg.exe" spellCheck={false} onChange={(e) => setDraft({ ...draft, ffmpegPath: e.target.value })} />
+          <span className="label">Đường dẫn ffmpeg (để trống = dùng ffmpeg đi kèm phần mềm)</span>
+          <input className="field" value={draft.ffmpegPath} placeholder="Dùng ffmpeg đi kèm" spellCheck={false} onChange={(e) => setDraft({ ...draft, ffmpegPath: e.target.value })} />
         </label>
         <div>
           <span className="label">Thư mục lưu bản ghi (để trống = Videos/MTMix)</span>

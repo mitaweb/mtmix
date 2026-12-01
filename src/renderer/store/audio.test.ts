@@ -84,7 +84,7 @@ describe('hasAudioChannel', () => {
     for (const k of ['list', 'audioFile', 'audioDevice', 'stream'] as const) expect(hasAudioChannel(makeInput(k, 'x'))).toBe(true)
     expect(hasAudioChannel(makeInput('colorBars', 'b'))).toBe(false)
     expect(hasAudioChannel(makeInput('colorBars', 'b', { tone: true }))).toBe(true)
-    for (const k of ['photos', 'animatedImage', 'virtual', 'titleTemplate', 'browser', 'powerpoint'] as const) {
+    for (const k of ['photos', 'animatedImage', 'virtual', 'titleTemplate', 'powerpoint'] as const) {
       expect(hasAudioChannel(makeInput(k, 'x'))).toBe(false)
     }
   })

@@ -23,6 +23,12 @@ export function useShortcuts(): void {
         void st.openProject()
         return
       }
+      if (e.ctrlKey && !e.altKey && e.key === 'Tab') {
+        if (st.editingId || st.settingsOpen) return
+        e.preventDefault()
+        st.dispatch({ type: 'cycleTab', dir: e.shiftKey ? -1 : 1 })
+        return
+      }
       if (mod || e.altKey) return
       if (st.editingId || st.settingsOpen) return
       if (isTextTarget(e.target)) return

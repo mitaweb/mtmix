@@ -80,6 +80,7 @@ export function hasAudioChannel(i: InputConfig): boolean {
     case 'audioFile':
     case 'audioDevice':
     case 'stream':
+    case 'browser':
       return true
     case 'camera':
       return i.audioDeviceId !== null

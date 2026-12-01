@@ -9,3 +9,4 @@ recordings/
 # large binary assets of vendored skills (re-copy from ~/.claude/skills if needed)
 .claude/skills/taste-skill/assets/
 .claude/skills/ui-styling/canvas-fonts/
+vendor/

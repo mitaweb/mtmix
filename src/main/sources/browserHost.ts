@@ -1,6 +1,7 @@
 import { BrowserWindow, MessageChannelMain, type MessagePortMain, type NativeImage, type Session, type WebContents } from 'electron'
 import { REMOTE_IPC, type BrowserAckMsg, type BrowserFrameMsg, type BrowserInput, type BrowserStatusMsg, type StartResult } from '../../shared/remoteInputs'
 import { buildInjectedCss, normalizeBrowserInput, validateBrowserUrl } from './browserConfig'
+import { PendingCapture } from './browserAudio'
 import { decideFrame, type FramePolicyState, type Rect } from './frameDrop'
 
 const MAX_IN_FLIGHT = 2
@@ -50,11 +51,14 @@ const SANDBOX_PREFS = {
 /**
  * Input "Trình duyệt web": BrowserWindow offscreen, mỗi `paint` → (chỉ vùng thay đổi) BGRA → MessagePort → renderer.
  * Renderer ack từng khung; main bỏ khung khi renderer chưa theo kịp (xem frameDrop.ts).
- * Âm thanh của trang chưa được đưa vào mixer (setAudioMuted(true)).
+ * Âm thanh: trang luôn bị tắt tiếng cục bộ (setAudioMuted) để không phát ra loa; renderer lấy âm thanh qua
+ * getDisplayMedia (handler trả frame chính của trang, xem armAudio) rồi đưa vào mixer. Capture vẫn nhận tiếng khi đã mute.
  */
 export class BrowserHost {
   private readonly entries = new Map<string, Entry>()
   private readonly interactWindows = new Map<string, BrowserWindow>()
+  private readonly pending = new PendingCapture()
+  private readonly handledSessions = new WeakSet<Session>()
 
   async start(config: BrowserInput, renderer: WebContents): Promise<StartResult> {
     const url = validateBrowserUrl(config.url)
@@ -176,7 +180,36 @@ export class BrowserHost {
     void w.loadURL(e.win.webContents.getURL() || e.config.url)
   }
 
+  /**
+   * Renderer sắp gọi getDisplayMedia({audio, video}) để lấy âm thanh của trang `id`. Handler của session cửa sổ chính
+   * (cài một lần) chỉ trả frame của trang đã arm; mọi yêu cầu khác bị từ chối.
+   */
+  armAudio(id: string, renderer: WebContents): StartResult {
+    const e = this.entries.get(id)
+    if (!e || e.closed || e.win.isDestroyed()) return { ok: false, error: 'Trang web chưa sẵn sàng để lấy âm thanh.' }
+    const ses = renderer.session
+    if (!this.handledSessions.has(ses)) {
+      this.handledSessions.add(ses)
+      ses.setDisplayMediaRequestHandler(
+        (_req, callback) => {
+          const target = this.pending.take()
+          const t = target ? this.entries.get(target) : undefined
+          if (!t || t.closed || t.win.isDestroyed()) {
+            callback({}) // không có yêu cầu nào đang chờ: từ chối
+            return
+          }
+          const frame = t.win.webContents.mainFrame
+          callback({ video: frame, audio: frame })
+        },
+        { useSystemPicker: false }
+      )
+    }
+    this.pending.arm(id)
+    return { ok: true }
+  }
+
   stop(id: string): void {
+    this.pending.cancel(id)
     const e = this.entries.get(id)
     const iw = this.interactWindows.get(id)
     if (iw && !iw.isDestroyed()) iw.close()
