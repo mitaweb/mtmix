@@ -29,9 +29,37 @@ npm run dev        # chạy app
 npm test           # unit test (vitest)
 npm run typecheck
 npm run dist       # đóng gói zip + bản cài (cần ffmpeg trên PATH hoặc biến FFMPEG_PATH)
+npm run release    # đăng lên GitHub Releases (xem "Phát hành bản mới")
 ```
 
 Đặc tả: [docs/SPEC.md](docs/SPEC.md).
+
+## Cập nhật tự động
+
+Trong app: **Cài đặt → Cập nhật → Kiểm tra cập nhật → Cập nhật ngay**, tải xong bấm **Khởi động lại để hoàn tất**. App đọc bản phát hành mới nhất từ GitHub Releases của repo này (không cần token, không cài gì khi bạn chưa bấm nút). Mặc định MTMix tự kiểm tra yên lặng ~10 giây sau khi mở (tắt được trong tab Cập nhật) và hiện chấm xanh trên nút Cài đặt nếu có bản mới.
+
+- **Bản cài đặt** (có `Uninstall MTMix.exe` cạnh `MTMix.exe`): tải `MTMix-Setup-<ver>.exe`, kiểm tra dung lượng và sha512 (nếu release có `latest.yml`), rồi chạy installer im lặng (`--updated /S --force-run`) sau khi MTMix thoát; installer tự mở lại app.
+- **Bản giải nén (zip)**: tải `MTMix-<ver>-win-x64.zip`, giải nén vào thư mục tạm, rồi một script PowerShell chờ MTMix thoát, sao lưu thư mục app, chép bản mới đè lên, mở lại `MTMix.exe` và xoá bản sao lưu. Lỗi giữa chừng thì tự khôi phục bản cũ. Thư mục app phải ghi được (không nằm trong Program Files); nếu không, app báo lỗi và gợi ý tải thủ công.
+- Dữ liệu người dùng (cài đặt, dự án) nằm ở `%APPDATA%`, không bị ảnh hưởng.
+- Chạy `npm run dev` (không đóng gói) thì tính năng này tắt.
+
+Biến môi trường để thử nghiệm: `MTMIX_UPDATE_API` (mặc định `https://api.github.com`), `MTMIX_UPDATE_REPO` (mặc định `mitaweb/mtmix`).
+
+## Phát hành bản mới
+
+1. Sửa `version` trong `package.json` (ví dụ `0.2.0`), commit và push.
+2. Viết ghi chú phát hành vào `RELEASE_NOTES.md` (markdown đơn giản: `##` tiêu đề, `-` gạch đầu dòng; sẽ hiện trong tab Cập nhật) hoặc truyền `--notes "..."`.
+3. `npm run dist` — tạo trong `release/`: `MTMix-<ver>-win-x64.zip`, `MTMix-Setup-<ver>.exe`, `.exe.blockmap`, `latest.yml`.
+4. Đặt token (fine-grained, quyền **Contents: Read and write** cho repo) rồi chạy:
+
+   ```powershell
+   $env:GH_TOKEN = "<token>"
+   npm run release              # hoặc: npm run release -- --notes "Sửa lỗi ..." / --dry-run
+   ```
+
+   Script tạo release nháp `v<ver>`, tải lên đủ 4 tệp rồi mới công bố (để app không thấy bản dở dang). Nó từ chối chạy nếu tag đã tồn tại, thiếu tệp, `latest.yml` sai phiên bản, hoặc không có ghi chú. Token không bao giờ được in ra.
+
+Tên tệp phải đúng mẫu trên: app tìm đúng `MTMix-Setup-<ver>.exe` / `MTMix-<ver>-win-x64.zip` theo tag `v<ver>`. Bản có hậu tố (`-beta`) hoặc release nháp / pre-release bị bỏ qua.
 
 ## Giấy phép bên thứ ba
 

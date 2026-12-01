@@ -1,6 +1,7 @@
 import { toFileUrl } from '@shared/fileUrl'
 import type { RemoteInputsApi } from '@shared/remoteInputs'
-import { DEFAULT_SETTINGS, type AppSettings, type MtmixApi, type OutputApi, type ShortcutsApi } from '@shared/types'
+import { DEFAULT_SETTINGS, type AppSettings, type MtmixApi, type OutputApi, type ShortcutsApi, type UpdaterApi } from '@shared/types'
+import { updateErrorMessage } from '@shared/update'
 
 let memSettings: AppSettings = DEFAULT_SETTINGS
 
@@ -50,6 +51,15 @@ const noShortcuts: ShortcutsApi = {
   onGlobalTrigger: () => () => undefined
 }
 
+const noUpdater: UpdaterApi = {
+  getInfo: async () => ({ currentVersion: '0.0.0', installKind: 'dev', state: { phase: 'idle' } }),
+  check: async () => ({ phase: 'error', code: 'dev-build', message: updateErrorMessage('dev-build', {}) }),
+  download: async () => ({ phase: 'error', code: 'dev-build', message: updateErrorMessage('dev-build', {}) }),
+  cancel: () => undefined,
+  install: async () => ({ ok: false, error: updateErrorMessage('dev-build', {}) }),
+  onState: () => () => undefined
+}
+
 /** Bản thay thế khi mở renderer trong trình duyệt thường (chỉ để xem giao diện). */
 const browserFallback: MtmixApi = {
   platform: 'browser',
@@ -72,7 +82,8 @@ const browserFallback: MtmixApi = {
   closeNow: () => window.close(),
   fileUrl: toFileUrl,
   remote: noRemote,
-  shortcuts: noShortcuts
+  shortcuts: noShortcuts,
+  updater: noUpdater
 }
 
 export const api: MtmixApi = window.mtmix ?? browserFallback
