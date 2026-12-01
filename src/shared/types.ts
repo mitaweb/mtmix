@@ -1,5 +1,6 @@
 // Kiểu dùng chung giữa main / preload / renderer.
 
+import { cloneDefaultBindings, type Binding } from './shortcuts'
 import type { ExtraInputConfig, ExtraInputKind } from './inputKinds2'
 import type { OutputStartResult, OutputState } from './output'
 import type { RemoteInputConfig, RemoteInputKind, RemoteInputsApi } from './remoteInputs'
@@ -103,13 +104,16 @@ export interface AppSettings {
   /** Mẫu tên file ghi hình, token yyyy MM dd HH mm ss. */
   recordPattern: string
   stream: StreamSettings
+  /** Phím tắt (theo máy, không nằm trong dự án). */
+  shortcuts: Binding[]
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   ffmpegPath: '',
   recordDir: '',
   recordPattern: 'MTMix-yyyyMMdd-HHmmss',
-  stream: { url: 'rtmp://localhost/live', key: '', bitrateKbps: 4500, audioKbps: 160 }
+  stream: { url: 'rtmp://localhost/live', key: '', bitrateKbps: 4500, audioKbps: 160 },
+  shortcuts: cloneDefaultBindings()
 }
 
 export type MediaKind = 'image' | 'video' | 'audio'
@@ -129,6 +133,33 @@ export interface DisplayInfo {
   label: string
   bounds: { x: number; y: number; width: number; height: number }
   primary: boolean
+}
+
+/** Phím toàn cục không đăng ký được (đã bị ứng dụng khác giữ, không hợp lệ...). */
+export interface GlobalShortcutIssue {
+  id: string
+  keys: string
+  reason: string
+}
+
+export interface GlobalShortcutStatus {
+  registered: string[]
+  failed: GlobalShortcutIssue[]
+}
+
+export interface ShortcutsApi {
+  /** Hộp thoại lưu tệp .json; trả đường dẫn hoặc null nếu huỷ. */
+  exportFile(json: string): Promise<string | null>
+  /** Hộp thoại mở tệp .json; trả nội dung hoặc null nếu huỷ. */
+  importFile(): Promise<string | null>
+  /** Tạm huỷ phím toàn cục (khi đang ghi một tổ hợp phím) để bắt được chính tổ hợp đó. */
+  setSuspended(suspended: boolean): void
+  /** Thử xem phím có đăng ký toàn cục được không (ứng dụng khác có đang giữ phím không). */
+  probe(keys: string): Promise<{ ok: boolean; reason?: string }>
+  getGlobalStatus(): Promise<GlobalShortcutStatus>
+  onGlobalStatus(cb: (s: GlobalShortcutStatus) => void): () => void
+  /** Main báo một phím tắt toàn cục (theo id) vừa được bấm. */
+  onGlobalTrigger(cb: (bindingId: string) => void): () => void
 }
 
 /** API typed expose qua preload: window.mtmix */
@@ -158,4 +189,5 @@ export interface MtmixApi {
   fileUrl(path: string): string
   /** Input từ xa: luồng mạng, trình duyệt web, PowerPoint (main process). */
   remote: RemoteInputsApi
+  shortcuts: ShortcutsApi
 }

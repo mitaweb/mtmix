@@ -87,3 +87,14 @@ export async function stopOutput(kind: OutputKind): Promise<void> {
 export function isOutputRunning(kind: OutputKind): boolean {
   return !!captures[kind] || starting.has(kind)
 }
+
+/** Bắt đầu ghi / stream với bitrate lấy từ cài đặt (dùng chung nút bấm và phím tắt). */
+export function startOutputFromSettings(kind: OutputKind): Promise<{ ok: boolean; error?: string; path?: string }> {
+  const { stream } = useStore.getState().settings
+  return startOutput(
+    kind,
+    kind === 'stream'
+      ? { videoBitsPerSecond: Math.round(stream.bitrateKbps * 1000 * 1.5), audioBitsPerSecond: stream.audioKbps * 1000 }
+      : { videoBitsPerSecond: 8_000_000 }
+  )
+}

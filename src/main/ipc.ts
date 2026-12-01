@@ -5,6 +5,7 @@ import { IPC } from '@shared/ipc'
 import type { AppSettings, MediaKind, ScreenSourceInfo } from '@shared/types'
 import { filterImageFiles } from '@shared/naturalSort'
 import { getSettings, updateSettings } from './settings'
+import { applyGlobalShortcuts } from './shortcuts'
 
 const MEDIA_FILTERS: Record<MediaKind, Electron.FileFilter[]> = {
   image: [{ name: 'Hình ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
@@ -44,7 +45,11 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   })
 
   ipcMain.handle(IPC.settingsGet, () => getSettings())
-  ipcMain.handle(IPC.settingsUpdate, (_e, patch: Partial<AppSettings>) => updateSettings(patch))
+  ipcMain.handle(IPC.settingsUpdate, async (_e, patch: Partial<AppSettings>) => {
+    const next = await updateSettings(patch)
+    if (patch && 'shortcuts' in patch) applyGlobalShortcuts(next.shortcuts)
+    return next
+  })
 
   ipcMain.handle(
     IPC.projectSave,

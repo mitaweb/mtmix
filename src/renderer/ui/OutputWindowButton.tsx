@@ -2,11 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Monitor, MonitorUp, X } from 'lucide-react'
 import type { DisplayInfo } from '@shared/types'
 import { api } from '../bridge'
-import { programCanvas } from '../engine/engine'
-import { ProgramOutputWindow } from '../engine/output/ProgramOutputWindow'
-
-/** Một cửa sổ Program output duy nhất cho cả app. */
-const programOutput = new ProgramOutputWindow(programCanvas, () => api.listDisplays())
+import { closeProgramOutput, openProgramOutputOn, programOutput } from '../engine/output/programWindow'
 
 export function OutputWindowButton() {
   const [open, setOpen] = useState(programOutput.isOpen)
@@ -44,15 +40,14 @@ export function OutputWindowButton() {
 
   async function openOn(d: DisplayInfo): Promise<void> {
     setMenu(false)
-    if (programOutput.isOpen) programOutput.close()
-    const ok = await programOutput.open(d.id)
+    const ok = await openProgramOutputOn(d.id)
     setOpen(ok)
     if (!ok) setError('Không mở được cửa sổ output. Hãy thử lại hoặc chọn màn hình khác.')
   }
 
   function closeOutput(): void {
     setMenu(false)
-    programOutput.close()
+    closeProgramOutput()
     setOpen(false)
   }
 
