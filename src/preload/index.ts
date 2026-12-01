@@ -41,6 +41,13 @@ const api: MtmixApi = {
     chunk: OUTPUT_IPC.streamChunk,
     status: OUTPUT_IPC.streamStatus
   }),
+  setDirty: (dirty) => ipcRenderer.send(IPC.appSetDirty, dirty),
+  onSaveThenClose: (cb) => {
+    const listener = (): void => cb()
+    ipcRenderer.on(IPC.appSaveThenClose, listener)
+    return () => ipcRenderer.removeListener(IPC.appSaveThenClose, listener)
+  },
+  closeNow: () => ipcRenderer.send(IPC.appCloseNow),
   listDisplays: () => ipcRenderer.invoke('output:list-displays'),
   fileUrl: toFileUrl,
   remote: createRemoteInputsApi(ipcRenderer)

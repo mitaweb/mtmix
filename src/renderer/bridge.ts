@@ -49,6 +49,9 @@ const browserFallback: MtmixApi = {
   record: noOutput,
   stream: noOutput,
   listDisplays: async () => [],
+  setDirty: () => undefined,
+  onSaveThenClose: () => () => undefined,
+  closeNow: () => window.close(),
   fileUrl: toFileUrl,
   remote: noRemote
 }

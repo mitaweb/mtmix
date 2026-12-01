@@ -1,7 +1,7 @@
-import { app, BrowserWindow, ipcMain, net, protocol } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { FILE_SCHEME } from '@shared/ipc'
+import { FILE_SCHEME, IPC } from '@shared/ipc'
 import { fromFileUrl } from '@shared/fileUrl'
 import { registerOutputIpc } from './ffmpeg/ipc'
 import { registerIpc } from './ipc'
@@ -14,6 +14,8 @@ import { getSettings, getSettingsSync } from './settings'
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 let mainWindow: BrowserWindow | null = null
+let allowClose = false
+let projectDirty = false
 let disposeRemote: () => Promise<void> = async () => undefined
 
 // Phải đăng ký trước app.ready: scheme đọc file cục bộ cho <video>/<img>
@@ -45,8 +47,37 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
-  mainWindow.on('closed', () => {
+  // Đóng cửa sổ khi dự án chưa lưu: hỏi Lưu / Không lưu / Huỷ (beforeunload trong Electron chỉ chặn im lặng).
+  allowClose = false
+  projectDirty = false
+  const win = mainWindow
+  win.on('close', (e) => {
+    if (allowClose || !projectDirty) return
+    e.preventDefault()
+    void dialog
+      .showMessageBox(win, {
+        type: 'question',
+        title: 'MTMix',
+        message: 'Dự án có thay đổi chưa lưu.',
+        detail: 'Bạn có muốn lưu trước khi thoát không?',
+        buttons: ['Lưu', 'Không lưu', 'Huỷ'],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true
+      })
+      .then(({ response }) => {
+        if (win.isDestroyed()) return
+        if (response === 0) win.webContents.send(IPC.appSaveThenClose)
+        else if (response === 1) {
+          allowClose = true
+          win.close()
+        }
+      })
+  })
+  // Cửa sổ chính đóng là thoát hẳn: cửa sổ trình duyệt ẩn (input web) và ffmpeg không được giữ app chạy ngầm.
+  win.on('closed', () => {
     mainWindow = null
+    app.quit()
   })
   // Chỉ cho phép cửa sổ Program output (frameName mtmix-output); link http(s) mở bằng trình duyệt ngoài.
   configureOutputWindows(mainWindow)
@@ -77,6 +108,13 @@ app.whenReady().then(async () => {
   })
 
   registerIpc(() => mainWindow)
+  ipcMain.on(IPC.appSetDirty, (_e, dirty: unknown) => {
+    projectDirty = dirty === true
+  })
+  ipcMain.on(IPC.appCloseNow, () => {
+    allowClose = true
+    mainWindow?.close()
+  })
   registerOutputWindowIpc(ipcMain)
   registerOutputIpc(ipcMain, () => mainWindow, () => toOutputSettings(getSettingsSync(), app.getPath('videos')))
   disposeRemote = registerRemoteInputIpc({ getWindow: () => mainWindow, getFfmpegPath: () => getSettingsSync().ffmpegPath })
