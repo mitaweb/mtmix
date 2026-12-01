@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { api } from '../bridge'
 import { previewCanvas, programCanvas, startEngine, stopEngine } from '../engine/engine'
 import { useStore } from '../store/useStore'
 import { AudioPanel } from './AudioPanel'
@@ -25,12 +26,23 @@ export function App() {
     return stopEngine
   }, [loadSettings])
 
+  // Main hỏi Lưu / Không lưu / Huỷ khi đóng cửa sổ; renderer chỉ báo trạng thái "chưa lưu" và lưu khi được yêu cầu.
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent): void => {
-      if (useStore.getState().dirty) e.preventDefault()
+    api.setDirty(useStore.getState().dirty)
+    const unsubDirty = useStore.subscribe((s, prev) => {
+      if (s.dirty !== prev.dirty) api.setDirty(s.dirty)
+    })
+    const unsubClose = api.onSaveThenClose(() => {
+      void (async () => {
+        await useStore.getState().saveProject()
+        // Người dùng huỷ hộp thoại lưu thì giữ cửa sổ mở.
+        if (!useStore.getState().dirty) api.closeNow()
+      })()
+    })
+    return () => {
+      unsubDirty()
+      unsubClose()
     }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
   return (

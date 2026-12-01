@@ -140,6 +140,12 @@ export interface MtmixApi {
   pickImageFolder(): Promise<string[]>
   record: OutputApi
   stream: OutputApi
+  /** Báo cho main biết dự án có thay đổi chưa lưu (để hỏi khi đóng cửa sổ). */
+  setDirty(dirty: boolean): void
+  /** Main yêu cầu lưu rồi đóng (người dùng chọn "Lưu" khi thoát); trả về hàm huỷ đăng ký. */
+  onSaveThenClose(cb: () => void): () => void
+  /** Đóng cửa sổ ngay, không hỏi lại. */
+  closeNow(): void
   /** Danh sách màn hình cho cửa sổ output fullscreen. */
   listDisplays(): Promise<DisplayInfo[]>
   /** Đổi đường dẫn file cục bộ thành URL mà renderer đọc được. */
