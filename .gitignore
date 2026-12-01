@@ -10,3 +10,6 @@ recordings/
 .claude/skills/taste-skill/assets/
 .claude/skills/ui-styling/canvas-fonts/
 vendor/
+
+# Third-party Claude skills: kept locally, not redistributed (unclear licences)
+.claude/skills/
