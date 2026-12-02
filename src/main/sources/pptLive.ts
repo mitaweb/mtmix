@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { encodeCommand, liveErrorMessage, parseLiveLine, type PptLiveCommand, type PptLiveState } from '../../shared/pptLive'
+import { PptNavGate } from '../../shared/pptNavGate'
 import type { StartResult } from '../../shared/remoteInputs'
 import { PPT_EXTENSIONS } from './pptExport'
 import { buildLiveScript } from './pptLiveScript'
@@ -63,6 +64,8 @@ interface Session {
   exitWaiters: Array<() => void>
   stderrTail: string
   titles: string[]
+  /** Chỉ một lệnh điều hướng ở trong script; bước dồn bị giới hạn (xem shared/pptNavGate.ts). */
+  gate: PptNavGate
 }
 
 export interface PptLiveDeps {
@@ -128,8 +131,15 @@ export class PptLiveHost {
 
   command(id: string, cmd: PptLiveCommand): void {
     const s = this.sessions.get(id)
-    const line = encodeCommand(cmd)
-    if (s && !s.stopping && line) s.proc.write(line)
+    if (!s || s.stopping || !encodeCommand(cmd)) return
+    this.writeAll(s, s.gate.submit(cmd, Date.now()))
+  }
+
+  private writeAll(s: Session, cmds: PptLiveCommand[]): void {
+    for (const c of cmds) {
+      const line = encodeCommand(c)
+      if (line) s.proc.write(line)
+    }
   }
 
   /** Thoát êm (đóng tệp, thoát PowerPoint nếu ta đã mở nó); quá hạn thì diệt đúng tiến trình PowerShell của ta. */
@@ -173,7 +183,8 @@ export class PptLiveHost {
       startWaiters: [],
       exitWaiters: [],
       stderrTail: '',
-      titles: []
+      titles: [],
+      gate: new PptNavGate()
     }
     this.sessions.set(id, s)
     this.deps.send(s.state)
@@ -206,6 +217,10 @@ export class PptLiveHost {
   private onLine(s: Session, line: string): void {
     const m = parseLiveLine(line, s.id)
     if (!m) return
+    if (m.kind === 'ack') {
+      this.writeAll(s, s.gate.ack(Date.now()))
+      return
+    }
     if (m.kind === 'error') {
       const msg = liveErrorMessage(m.code, m.message)
       this.emit(s, { state: FATAL.has(m.code) ? 'error' : s.state.state, error: msg })
