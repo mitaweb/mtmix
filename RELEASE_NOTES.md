@@ -1,5 +1,6 @@
-## MTMix 0.4.3 — Output mượt hơn
+## MTMix 0.4.4 — tự xuất Output ra màn hình 2
 
-- Bấm **Output**: tự chiếu ra màn hình 2 nếu có. Nút mũi tên cạnh Output để chọn màn hình khác. Chỉ có 1 màn hình thì menu nhắc bấm Win + P → Mở rộng (Extend).
-- Cửa sổ Output vẽ thẳng hình Program (không qua luồng video): trên màn 60 Hz từ ~23 lên 30 khung/giây, gần như hết khựng, độ trễ từ ~50 ms xuống vài ms. Vẫn chạy khi thu nhỏ MTMix.
-- Lưu ý: màn chiếu qua phần mềm màn hình ảo (ví dụ skyPC 30 Hz) giới hạn ở 30 khung/giây và kéo màn hình chính về 30 FPS; cắm máy chiếu bằng HDMI để có 60 Hz.
+- Cắm màn hình 2 (Windows để chế độ Mở rộng: Win + P → Mở rộng): Output tự lên toàn màn hình 2, không cần bấm. Mở MTMix khi đã cắm sẵn cũng tự lên.
+- Rút màn hình 2: Output tự đóng, không đè lên màn hình chính. Cắm lại: tự mở lại. Đổi độ phân giải màn hình 2: Output tự chỉnh theo.
+- Tự đóng Output (Esc / Đóng output) thì MTMix không tự mở lại cho tới khi rút ra cắm lại hoặc mở lại app.
+- Bật / tắt trong Cài đặt → Chung: "Tự xuất Output ra màn hình 2 khi được cắm" (mặc định bật).

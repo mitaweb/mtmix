@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { api } from '../bridge'
 import { getCompositor, previewCanvas, programCanvas, startEngine, stopEngine } from '../engine/engine'
+import { startAutoOutput } from '../engine/output/autoOutputController'
 import { isOutputActive } from '../store/outputs'
 import { useStore } from '../store/useStore'
 import { AudioPanel } from './AudioPanel'
@@ -27,7 +28,12 @@ export function App() {
   useEffect(() => {
     startEngine()
     void loadSettings()
-    return stopEngine
+    // Cắm màn hình 2 => tự xuất Output (cả lúc mở app nếu đã cắm sẵn).
+    const stopAuto = startAutoOutput()
+    return () => {
+      stopAuto()
+      stopEngine()
+    }
   }, [loadSettings])
 
   // Main hỏi Lưu / Không lưu / Huỷ khi đóng cửa sổ; renderer chỉ báo trạng thái "chưa lưu" và lưu khi được yêu cầu.

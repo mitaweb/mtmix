@@ -118,6 +118,20 @@ function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () 
           />
           <span className="mt-1 block text-[11px] text-mute">Đuôi .mp4 được thêm tự động.</span>
         </label>
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={draft.autoOutputSecondary}
+            onChange={(e) => setDraft({ ...draft, autoOutputSecondary: e.target.checked })}
+          />
+          <span>
+            <span className="text-[12px] font-medium text-ink">Tự xuất Output ra màn hình 2 khi được cắm</span>
+            <span className="mt-0.5 block text-[11px] text-mute">
+              Cắm màn hình / máy chiếu là Program tự chiếu toàn màn hình; rút ra thì tự đóng. Windows phải ở chế độ Mở rộng (Win + P → Mở rộng).
+            </span>
+          </span>
+        </label>
         <fieldset className="flex flex-col gap-3 rounded border border-line p-3">
           <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-mute">Stream RTMP</legend>
           <label className="block">

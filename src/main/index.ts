@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, powerSaveBlocker, protocol } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, powerSaveBlocker, protocol, screen } from 'electron'
 import { constants as osConstants, getPriority, setPriority } from 'node:os'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -10,7 +10,8 @@ import { registerOutputIpc } from './ffmpeg/ipc'
 import { registerIpc } from './ipc'
 import { createLiveGuard } from './liveGuard'
 import { registerRemoteInputIpc } from './sources'
-import { configureOutputWindows, registerOutputWindowIpc } from './outputWindow'
+import { configureOutputWindows, listDisplays, registerOutputWindowIpc } from './outputWindow'
+import { watchDisplays } from './displayWatcher'
 import { toOutputSettings } from './outputSettings'
 import { getSettings, getSettingsSync } from './settings'
 import { disposeGlobalShortcuts, registerShortcutIpc } from './shortcuts'
@@ -169,6 +170,11 @@ app.whenReady().then(async () => {
       app.quit()
     },
     autoCheck: () => getSettingsSync().autoCheckUpdates
+  })
+  // Cắm / rút / đổi màn hình: báo renderer (đã debounce) để tự xuất Output ra màn hình 2.
+  watchDisplays(screen, () => {
+    const w = mainWindow
+    if (w && !w.isDestroyed()) w.webContents.send(IPC.displaysChanged, listDisplays())
   })
   createWindow()
 

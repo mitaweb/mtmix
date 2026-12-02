@@ -7,6 +7,19 @@ import { ProgramOutputWindow } from './ProgramOutputWindow'
 export const programOutput = new ProgramOutputWindow(programCanvas, () => api.listDisplays(), onProgramFrame)
 
 let lastDisplayId: number | null = null
+let currentDisplayId: number | null = null
+const openedCbs = new Set<(displayId: number) => void>()
+
+/** Màn hình đang chiếu output (null nếu đóng). */
+export function currentOutputDisplayId(): number | null {
+  return programOutput.isOpen ? currentDisplayId : null
+}
+
+/** Báo mỗi khi output vừa mở (nút, phím tắt hay tự động) để nút Output cập nhật trạng thái. */
+export function onProgramOutputOpened(cb: (displayId: number) => void): () => void {
+  openedCbs.add(cb)
+  return () => openedCbs.delete(cb)
+}
 
 /** Màn hình mặc định khi mở bằng phím tắt: màn đã dùng lần trước, nếu không thì màn phụ đầu tiên, cuối cùng màn chính. */
 export function pickOutputDisplay(displays: readonly DisplayInfo[], lastId: number | null): DisplayInfo | undefined {
@@ -28,7 +41,11 @@ export function outputButtonAction(isOpen: boolean, displays: readonly DisplayIn
 export async function openProgramOutputOn(displayId: number): Promise<boolean> {
   if (programOutput.isOpen) programOutput.close()
   const ok = await programOutput.open(displayId)
-  if (ok) lastDisplayId = displayId
+  if (ok) {
+    lastDisplayId = displayId
+    currentDisplayId = displayId
+    openedCbs.forEach((cb) => cb(displayId))
+  }
   return ok
 }
 

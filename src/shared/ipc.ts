@@ -4,6 +4,7 @@ export const IPC = {
   appWindowVisible: 'app:window-visible',
   appSaveThenClose: 'app:save-then-close',
   appCloseNow: 'app:close-now',
+  displaysChanged: 'output:displays-changed',
   openMedia: 'media:open',
   screenSources: 'screen:sources',
   settingsGet: 'settings:get',

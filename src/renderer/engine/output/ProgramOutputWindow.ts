@@ -62,7 +62,10 @@ export class ProgramOutputWindow {
     child.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') child.close()
     })
-    child.addEventListener('pagehide', () => this.handleClosed())
+    // Chi xu ly khi chinh child nay dong: pagehide muon cua child cu (doi man hinh / mo lai) khong duoc xoa child moi.
+    child.addEventListener('pagehide', () => {
+      if (this.child === child) this.handleClosed()
+    })
     // pagehide khong dam bao khi cua so bi dong tu main -> poll `closed`.
     this.poll = window.setInterval(() => {
       if (!this.child || this.child.closed) this.handleClosed()

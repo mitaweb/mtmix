@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronUp, Monitor, MonitorUp, X } from 'lucide-react'
 import type { DisplayInfo } from '@shared/types'
 import { api } from '../bridge'
-import { closeProgramOutput, openProgramOutputOn, outputButtonAction, programOutput } from '../engine/output/programWindow'
+import { closeProgramOutput, onProgramOutputOpened, openProgramOutputOn, outputButtonAction, programOutput } from '../engine/output/programWindow'
 
 export function OutputWindowButton() {
   const [open, setOpen] = useState(programOutput.isOpen)
@@ -11,7 +11,16 @@ export function OutputWindowButton() {
   const [error, setError] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => programOutput.onClosed(() => setOpen(false)), [])
+  useEffect(() => {
+    const offClosed = programOutput.onClosed(() => setOpen(false))
+    // Mở từ phím tắt / tự động khi cắm màn 2 cũng phải sáng nút.
+    const offOpened = onProgramOutputOpened(() => setOpen(true))
+    setOpen(programOutput.isOpen)
+    return () => {
+      offClosed()
+      offOpened()
+    }
+  }, [])
 
   // Đóng menu khi bấm ra ngoài hoặc nhấn Esc.
   useEffect(() => {
