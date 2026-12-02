@@ -2,6 +2,7 @@
 // window.open('about:blank', 'mtmix-output', features) -> child dung chung process renderer, nen
 // <video>.srcObject = programCanvas.captureStream() chay zero-copy, khong IPC theo frame.
 import { screen, shell } from 'electron'
+import { excludeFromPeek } from './win/dwm'
 import type { BrowserWindow, BrowserWindowConstructorOptions, IpcMain } from 'electron'
 
 export const OUTPUT_FRAME_NAME = 'mtmix-output'
@@ -91,6 +92,19 @@ export function configureOutputWindows(mainWindow: BrowserWindow): void {
   wc.on('did-create-window', (child, details) => {
     if (details.frameName !== OUTPUT_FRAME_NAME) return
     child.setMenu(null)
+    // Màn chiếu luôn giữ hình, dù người điều khiển bấm / rê chuột đi đâu trên màn hình chính:
+    // - Aero Peek (rê chuột lên ô xem trước trên taskbar) không được làm trong suốt cửa sổ output;
+    // - bị thu nhỏ (Win + D, Show desktop) thì hiện lại ngay;
+    // - trên màn hình phụ thì nằm trên cùng (không đặt trên màn chính để không che giao diện MTMix).
+    excludeFromPeek(child)
+    child.on('minimize', () => {
+      if (!child.isDestroyed()) child.restore()
+    })
+    const onSecondary = (): boolean => {
+      const b = child.getBounds()
+      return screen.getDisplayMatching(b).id !== screen.getPrimaryDisplay().id
+    }
+    if (onSecondary()) child.setAlwaysOnTop(true, 'screen-saver')
     child.webContents.on('will-navigate', (e) => e.preventDefault())
     child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     // Esc dong cua so (bat o main de chac chan ke ca khi document chua co focus).
