@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DisplayInfo } from '@shared/types'
 
 vi.mock('../../bridge', () => ({ api: {} }))
-vi.mock('../engine', () => ({ programCanvas: {} }))
+vi.mock('../engine', () => ({ programCanvas: {}, onProgramFrame: () => () => {} }))
 vi.mock('./ProgramOutputWindow', () => ({ ProgramOutputWindow: class {} }))
 
 const d = (id: number, primary: boolean): DisplayInfo => ({ id, label: String(id), primary, bounds: { x: 0, y: 0, width: 1, height: 1 } })
@@ -16,5 +16,18 @@ describe('pickOutputDisplay', async () => {
     expect(pickOutputDisplay(list, 99)?.id).toBe(2)
     expect(pickOutputDisplay([d(1, true)], null)?.id).toBe(1)
     expect(pickOutputDisplay([], null)).toBeUndefined()
+  })
+})
+
+describe('outputButtonAction', async () => {
+  const { outputButtonAction } = await import('./programWindow')
+  it('có màn hình phụ: bấm Output là chiếu thẳng ra màn hình phụ', () => {
+    expect(outputButtonAction(false, [d(1, true), d(2, false)])).toEqual({ kind: 'open', displayId: 2 })
+  })
+  it('chỉ có một màn hình: mở menu kèm gợi ý Win+P → Mở rộng', () => {
+    expect(outputButtonAction(false, [d(1, true)])).toEqual({ kind: 'menu', singleDisplay: true })
+  })
+  it('output đang mở: bấm là mở menu (đổi màn hình / đóng)', () => {
+    expect(outputButtonAction(true, [d(1, true), d(2, false)])).toEqual({ kind: 'menu', singleDisplay: false })
   })
 })

@@ -16,6 +16,30 @@ export function letterboxRect(srcW: number, srcH: number, dstW: number, dstH: nu
   return { x: (dstW - width) / 2, y: (dstH - height) / 2, width, height }
 }
 
+/** Kich thuoc backing store (pixel that) cua canvas output: css size x devicePixelRatio, >= 1. */
+export function outputBackingSize(cssW: number, cssH: number, dpr: number): { width: number; height: number } {
+  const k = Number.isFinite(dpr) && dpr > 0 ? dpr : 1
+  const px = (v: number): number => (Number.isFinite(v) ? Math.max(1, Math.round(v * k)) : 1)
+  return { width: px(cssW), height: px(cssH) }
+}
+
+/** Khong can backing store lon hon nguon (vd 1280x720 css o dpr 3 = 4K): giam ve vua du de copy re hon. */
+export function capBackingSize(size: { width: number; height: number }, srcW: number, srcH: number): { width: number; height: number } {
+  if (srcW <= 0 || srcH <= 0) return size
+  const f = Math.min(1, Math.max(srcW / size.width, srcH / size.height))
+  if (f >= 1) return size
+  return { width: Math.max(1, Math.round(size.width * f)), height: Math.max(1, Math.round(size.height * f)) }
+}
+
+/** Vung ve Program vao canvas output (letterbox, lam tron pixel de khong bi mo mep). Chua biet kich thuoc nguon -> lap day. */
+export function mirrorDestRect(srcW: number, srcH: number, dstW: number, dstH: number): Rect {
+  if (srcW <= 0 || srcH <= 0) return { x: 0, y: 0, width: dstW, height: dstH }
+  const r = letterboxRect(srcW, srcH, dstW, dstH)
+  const x = Math.round(r.x)
+  const y = Math.round(r.y)
+  return { x, y, width: Math.round(r.x + r.width) - x, height: Math.round(r.y + r.height) - y }
+}
+
 /** Features string cho window.open: vi tri/kich thuoc display + `display=<id>` (main doc id nay). */
 export function buildOutputFeatures(displayId: number, b: Rect): string {
   return `popup=yes,display=${displayId},left=${Math.round(b.x)},top=${Math.round(b.y)},width=${Math.round(b.width)},height=${Math.round(b.height)}`
@@ -49,4 +73,5 @@ export const OUTPUT_DOCUMENT_CSS =
   'html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}' +
   'body{display:flex;align-items:center;justify-content:center}' +
   'video{width:100%;height:100%;object-fit:contain;background:#000;display:block;pointer-events:none}' +
+  'canvas{width:100%;height:100%;background:#000;display:block;pointer-events:none}' +
   'body.idle{cursor:none}'

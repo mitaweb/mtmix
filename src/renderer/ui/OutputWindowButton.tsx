@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Monitor, MonitorUp, X } from 'lucide-react'
+import { ChevronUp, Monitor, MonitorUp, X } from 'lucide-react'
 import type { DisplayInfo } from '@shared/types'
 import { api } from '../bridge'
-import { closeProgramOutput, openProgramOutputOn, programOutput } from '../engine/output/programWindow'
+import { closeProgramOutput, openProgramOutputOn, outputButtonAction, programOutput } from '../engine/output/programWindow'
 
 export function OutputWindowButton() {
   const [open, setOpen] = useState(programOutput.isOpen)
@@ -30,6 +30,20 @@ export function OutputWindowButton() {
     }
   }, [menu])
 
+  /** Nút chính: có màn hình 2 thì chiếu thẳng ra đó; không thì mở menu. */
+  async function primaryClick(): Promise<void> {
+    if (menu) return setMenu(false)
+    setError(null)
+    const list = await api.listDisplays()
+    const action = outputButtonAction(programOutput.isOpen, list)
+    if (action.kind === 'open') {
+      const d = list.find((x) => x.id === action.displayId)
+      if (d) return openOn(d)
+    }
+    setDisplays(list)
+    setMenu(true)
+  }
+
   async function toggleMenu(): Promise<void> {
     if (menu) return setMenu(false)
     setError(null)
@@ -52,7 +66,7 @@ export function OutputWindowButton() {
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative flex gap-0.5">
       <button
         className={`btn ${open ? '!border-accent !bg-accent !text-white' : ''}`}
         aria-haspopup="menu"
@@ -60,9 +74,18 @@ export function OutputWindowButton() {
         aria-pressed={open}
         aria-label={open ? 'Output đang mở, chọn để đổi màn hình hoặc đóng' : 'Mở cửa sổ Program output toàn màn hình'}
         title="Xuất Program ra màn hình phụ / máy chiếu (Esc trong cửa sổ output để đóng)"
-        onClick={() => void toggleMenu()}
+        onClick={() => void primaryClick()}
       >
         <MonitorUp size={14} /> Output
+      </button>
+      <button
+        className="btn !px-1"
+        aria-haspopup="menu"
+        aria-label="Chọn màn hình cho output"
+        title="Chọn màn hình cho output"
+        onClick={() => void toggleMenu()}
+      >
+        <ChevronUp size={14} />
       </button>
 
       {menu && (
@@ -72,6 +95,11 @@ export function OutputWindowButton() {
         >
           <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-mute">Chọn màn hình</div>
           {displays.length === 0 && <div className="px-2 py-2 text-xs text-mute">Không tìm thấy màn hình nào.</div>}
+          {displays.length === 1 && (
+            <div className="mb-1 rounded bg-warn/10 px-2 py-1.5 text-[11px] leading-snug text-warn">
+              Chỉ thấy 1 màn hình. Nếu đã cắm máy chiếu / màn hình 2: bấm <b>Win + P</b> và chọn <b>Mở rộng (Extend)</b>, rồi bấm Output lại.
+            </div>
+          )}
           {displays.map((d) => (
             <button
               key={d.id}

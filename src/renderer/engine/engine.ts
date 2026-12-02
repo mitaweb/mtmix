@@ -18,6 +18,11 @@ export function getCompositor(): Compositor | null {
   return compositor
 }
 
+/** Dang ky callback sau moi frame Program; chua co compositor thi tra ve ham huy rong. */
+export function onProgramFrame(cb: () => void): () => void {
+  return compositor ? compositor.onProgramFrame(cb) : () => {}
+}
+
 export function startEngine(): () => void {
   if (compositor) return stopEngine
   const c = new Compositor(programCanvas, previewCanvas, {

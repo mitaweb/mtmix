@@ -1,4 +1,13 @@
-import { OUTPUT_CURSOR_IDLE_MS, OUTPUT_DOCUMENT_CSS, OUTPUT_FRAME_NAME, buildOutputFeatures, type Rect } from './geometry'
+import {
+  OUTPUT_CURSOR_IDLE_MS,
+  OUTPUT_DOCUMENT_CSS,
+  OUTPUT_FRAME_NAME,
+  buildOutputFeatures,
+  capBackingSize,
+  mirrorDestRect,
+  outputBackingSize,
+  type Rect
+} from './geometry'
 
 export interface OutputDisplay {
   id: number
@@ -8,12 +17,16 @@ export interface OutputDisplay {
 }
 
 /**
- * Mo cua so output fullscreen tren mot display, hien thi canvas Program qua captureStream.
- * open() phai chay trong renderer chinh (child dung chung process -> srcObject zero-copy).
+ * Mo cua so output fullscreen tren mot display. Child dung chung process renderer voi cua so chinh nen
+ * canvas Program duoc copy thang (GPU) vao canvas cua child sau moi frame cua compositor (nhip Program, van chay khi
+ * cua so chinh thu nho), khong encode/decode, khong tran 30 fps nhu captureStream -> video. Neu khong lay duoc context 2D thi
+ * quay lai duong cu: <video>.srcObject = captureStream().
+ * open() phai chay trong renderer chinh.
  */
 export class ProgramOutputWindow {
   private child: Window | null = null
   private stream: MediaStream | null = null
+  private unsubscribe: (() => void) | null = null
   private poll: number | null = null
   private idleTimer: number | null = null
   private closedCbs = new Set<() => void>()
@@ -21,6 +34,7 @@ export class ProgramOutputWindow {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly getDisplays: () => Promise<OutputDisplay[]>,
+    private readonly subscribeFrames: (cb: () => void) => () => void,
     private readonly fps = 30
   ) {}
 
@@ -43,11 +57,7 @@ export class ProgramOutputWindow {
     this.child = child
     this.buildDocument(child)
 
-    const stream = this.canvas.captureStream(this.fps)
-    this.stream = stream
-    const video = child.document.getElementById('out') as HTMLVideoElement
-    video.srcObject = stream
-    void video.play().catch(() => {})
+    if (!this.startMirror(child)) this.startStream(child)
 
     child.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') child.close()
@@ -70,11 +80,64 @@ export class ProgramOutputWindow {
     }
   }
 
-  private buildDocument(child: Window): void {
+  /** Duong chinh: canvas trong child, copy Program sau moi frame cua compositor. Tra false neu khong dung duoc. */
+  private startMirror(child: Window): boolean {
+    let out: HTMLCanvasElement
+    let ctx: CanvasRenderingContext2D | null
+    try {
+      const doc = child.document
+      out = doc.createElement('canvas')
+      out.id = 'out'
+      ctx = out.getContext('2d', { alpha: false })
+      if (!ctx) return false
+      doc.body.appendChild(out)
+    } catch {
+      return false
+    }
+    const src = this.canvas
+    let dirty = true
+    let bw = 0
+    let bh = 0
+    let sw = 0
+    let sh = 0
+    let dx = 0
+    let dy = 0
+    let dw = 0
+    let dh = 0
+    // Copy theo nhip compositor (sau moi frame Program), khong dung rAF cua child: vsync cua man hinh chieu
+    // (vd 30 Hz) khong con keo cham cua so chinh. Frame thua bi compositor cua child bo.
+    const copy = (): void => {
+      if (this.child !== child || child.closed) return
+      if (dirty || src.width !== sw || src.height !== sh) {
+        const size = capBackingSize(outputBackingSize(child.innerWidth, child.innerHeight, child.devicePixelRatio), src.width, src.height)
+        if (size.width !== bw || size.height !== bh) {
+          bw = out.width = size.width
+          bh = out.height = size.height
+        }
+        sw = src.width
+        sh = src.height
+        const r = mirrorDestRect(sw, sh, bw, bh)
+        dx = r.x
+        dy = r.y
+        dw = r.width
+        dh = r.height
+        ctx.fillStyle = '#000'
+        ctx.fillRect(0, 0, bw, bh)
+        dirty = false
+      }
+      if (sw > 0 && sh > 0) ctx.drawImage(src, 0, 0, sw, sh, dx, dy, dw, dh)
+    }
+    child.addEventListener('resize', () => {
+      dirty = true
+    })
+    copy()
+    this.unsubscribe = this.subscribeFrames(copy)
+    return true
+  }
+
+  /** Duong du phong: captureStream -> <video> (cham hon, tran fps). */
+  private startStream(child: Window): void {
     const doc = child.document
-    doc.title = 'MTMix - Program Output'
-    doc.head.innerHTML = `<meta charset="utf-8"><style>${OUTPUT_DOCUMENT_CSS}</style>`
-    doc.body.innerHTML = ''
     const video = doc.createElement('video')
     video.id = 'out'
     video.muted = true
@@ -82,6 +145,17 @@ export class ProgramOutputWindow {
     video.playsInline = true
     video.disablePictureInPicture = true
     doc.body.appendChild(video)
+    const stream = this.canvas.captureStream(this.fps)
+    this.stream = stream
+    video.srcObject = stream
+    void video.play().catch(() => {})
+  }
+
+  private buildDocument(child: Window): void {
+    const doc = child.document
+    doc.title = 'MTMix - Program Output'
+    doc.head.innerHTML = `<meta charset="utf-8"><style>${OUTPUT_DOCUMENT_CSS}</style>`
+    doc.body.innerHTML = ''
 
     const wake = (): void => {
       doc.body.classList.remove('idle')
@@ -97,6 +171,8 @@ export class ProgramOutputWindow {
     if (this.poll !== null) window.clearInterval(this.poll)
     this.poll = null
     this.idleTimer = null
+    this.unsubscribe?.()
+    this.unsubscribe = null
     this.stream?.getTracks().forEach((t) => t.stop())
     this.stream = null
     this.child = null
