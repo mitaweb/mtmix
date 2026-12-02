@@ -30,6 +30,9 @@ describe('parseLiveLine', () => {
     const m = parseLiveLine('{"event":"state","state":"running","slide":3,"count":12,"clickIndex":1,"clickCount":2,"title":"T","hwnd":4660}', 'a')
     expect(m).toEqual({ kind: 'state', state: { id: 'a', state: 'running', slide: 3, count: 12, clickIndex: 1, clickCount: 2, title: 'T', hwnd: 4660 } })
   })
+  it('đọc ack (script đã xong một lệnh điều hướng)', () => {
+    expect(parseLiveLine('{"event":"ack"}', 'a')).toEqual({ kind: 'ack' })
+  })
   it('đọc ghi chú và outline', () => {
     expect(parseLiveLine('{"event":"state","state":"running","slide":1,"notes":"Xin chao"}', 'a')).toMatchObject({ kind: 'state', state: { notes: 'Xin chao' } })
     expect(parseLiveLine('{"event":"outline","titles":["A","",3]}', 'a')).toEqual({ kind: 'outline', titles: ['A', '', '3'] })

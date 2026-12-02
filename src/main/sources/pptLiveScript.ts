@@ -61,8 +61,14 @@ $script:lastJson = ''
 $script:winW = 0
 $script:winH = 0
 $script:lastCount = 0
-$script:notesIdx = 0
-$script:notesText = ''
+$script:view = $null
+$script:pending = $null
+# Cache trang thai (cap nhat ngoai duong lenh): lenh dieu huong KHONG doc COM truoc khi bam.
+$script:cur = @{ slide = 0; clickIndex = 0; clickCount = 0; notes = ''; title = '' }
+$script:dirty = $false
+$script:needClick = $false
+$script:needNotes = $false
+$script:slowClock = [System.Diagnostics.Stopwatch]::StartNew()
 
 function Emit($o) {
   [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress))
@@ -76,44 +82,87 @@ function Get-Title() {
   return ''
 }
 
-function Read-State() {
-  $s = [ordered]@{ event = 'state'; state = $script:phase; slide = 0; count = 0; clickIndex = 0; clickCount = 0; title = ''; hwnd = [long]0 }
-  # Chay show lam PowerPoint danh dau tep "da sua" -> khi dong se hoi Save: luon coi la sach.
-  if ($script:pres -and $script:ownsPres) { try { $script:pres.Saved = -1 } catch { } }
-  if ($script:pres) { try { $n = [int]$script:pres.Slides.Count; if ($n -gt 0) { $script:lastCount = $n } } catch { } }
-  $s.count = $script:lastCount
-  if ($script:win) {
-    $alive = $true
-    if ($script:hwnd -ne 0 -and -not [MtWin]::IsWindow([IntPtr]$script:hwnd)) { $alive = $false }
-    $v = $null
-    if ($alive) { try { $v = $script:win.View } catch { $v = $null } }
-    if (-not $alive -or $v -eq $null) {
-      $script:win = $null
-      $script:hwnd = [long]0
-      $script:phase = 'ended'
-      $s.state = 'ended'
-    } else {
-      try {
-        $st = [int]$v.State
-        $name = 'running'
-        if ($st -eq 2) { $name = 'paused' } elseif ($st -eq 3) { $name = 'black' } elseif ($st -eq 4) { $name = 'white' } elseif ($st -eq 5) { $name = 'done' }
-        $s.state = $name
-        $script:phase = $name
-        if ($st -eq 5) { $s.slide = $s.count } else {
-          $s.slide = [int]$v.Slide.SlideIndex
-          $s.clickIndex = [int]$v.GetClickIndex()
-          $s.clickCount = [int]$v.GetClickCount()
-        }
-        $s.hwnd = $script:hwnd
-        $s.title = Get-Title
-        if ($st -ne 5) { $s.notes = Get-Notes $s.slide }
-      } catch {
-        $script:win = $null
-        $script:hwnd = [long]0
-        $script:phase = 'ended'
-        $s.state = 'ended'
-      }
+function Get-View() {
+  if (-not $script:view -and $script:win) { try { $script:view = $script:win.View } catch { $script:view = $null } }
+  return $script:view
+}
+
+function Set-Ended() {
+  $script:win = $null
+  $script:view = $null
+  $script:hwnd = [long]0
+  $script:phase = 'ended'
+}
+
+# Doc nhanh (State, SlideIndex, ClickIndex). Chay luc ranh; dung som neu co lenh dang cho (tra ve $false) de lenh khong phai doi.
+function Update-Fast() {
+  if (-not $script:win) { return $true }
+  if ($script:hwnd -ne 0 -and -not [MtWin]::IsWindow([IntPtr]$script:hwnd)) { Set-Ended; return $true }
+  $v = Get-View
+  if ($v -eq $null) { Set-Ended; return $true }
+  try {
+    $st = [int]$v.State
+    $name = 'running'
+    if ($st -eq 2) { $name = 'paused' } elseif ($st -eq 3) { $name = 'black' } elseif ($st -eq 4) { $name = 'white' } elseif ($st -eq 5) { $name = 'done' }
+    $script:phase = $name
+    if ($st -eq 5) {
+      $script:cur.slide = $script:lastCount
+      $script:cur.clickIndex = 0
+      $script:cur.clickCount = 0
+      return $true
     }
+    if ($script:pending.IsCompleted) { return $false }
+    $sl = [int]$v.Slide.SlideIndex
+    if ($sl -ne $script:cur.slide) {
+      $script:cur.slide = $sl
+      $script:cur.notes = ''
+      $script:needNotes = $true
+      $script:needClick = $true
+    }
+    if ($script:pending.IsCompleted) { return $false }
+    $script:cur.clickIndex = [int]$v.GetClickIndex()
+  } catch {
+    Set-Ended
+  }
+  return $true
+}
+
+# Doc cham (so click, ghi chu, tieu de, so slide, co "da luu"): mot buoc moi lan goi, chi khi ranh.
+function Update-Slow() {
+  if (-not $script:win) { return $false }
+  $v = Get-View
+  if ($v -eq $null) { return $false }
+  if ($script:needClick) {
+    $script:needClick = $false
+    try { $script:cur.clickCount = [int]$v.GetClickCount() } catch { }
+    return $true
+  }
+  if ($script:needNotes) {
+    $sl = [int]$script:cur.slide
+    $txt = Get-Notes $sl
+    if ($txt -ne $null) { $script:cur.notes = $txt; $script:needNotes = $false }
+    return $true
+  }
+  if ($script:slowClock.ElapsedMilliseconds -ge 2000) {
+    $script:slowClock.Restart()
+    $script:cur.title = Get-Title
+    if ($script:pres -and $script:ownsPres) { try { $script:pres.Saved = -1 } catch { } }
+    if ($script:pres) { try { $n = [int]$script:pres.Slides.Count; if ($n -gt 0) { $script:lastCount = $n } } catch { } }
+    return $true
+  }
+  return $false
+}
+
+function Read-State() {
+  $s = [ordered]@{ event = 'state'; state = $script:phase; slide = 0; count = $script:lastCount; clickIndex = 0; clickCount = 0; title = ''; hwnd = [long]0 }
+  if ($script:win) {
+    $s.state = $script:phase
+    $s.slide = $script:cur.slide
+    $s.clickIndex = $script:cur.clickIndex
+    $s.clickCount = $script:cur.clickCount
+    $s.hwnd = $script:hwnd
+    $s.title = $script:cur.title
+    if ($script:phase -ne 'done') { $s.notes = $script:cur.notes }
   }
   return $s
 }
@@ -142,16 +191,14 @@ function Emit-Outline() {
 }
 
 function Get-Notes([int]$idx) {
-  if ($idx -eq $script:notesIdx) { return $script:notesText }
   $txt = ''
   try {
     foreach ($sh in $script:pres.Slides.Item($idx).NotesPage.Shapes) {
+      if ($script:pending.IsCompleted) { return $null }
       if ($sh.Type -eq 14 -and $sh.PlaceholderFormat.Type -eq 2) { $txt = [string]$sh.TextFrame.TextRange.Text; break }
     }
   } catch { }
   if ($txt.Length -gt 2000) { $txt = $txt.Substring(0, 2000) }
-  $script:notesIdx = $idx
-  $script:notesText = $txt
   return $txt
 }
 
@@ -195,6 +242,7 @@ function Open-Presentation() {
     $script:pres = $opened
     $script:ownsPres = $true
   }
+  try { $n = [int]$script:pres.Slides.Count; if ($n -gt 0) { $script:lastCount = $n } } catch { }
   return $true
 }
 
@@ -271,6 +319,12 @@ function Start-Show([int]$slide) {
   if (-not $w) { $w = $ret }
   if (-not $w) { Send-Error 'run-failed' 'no slide show window'; return }
   $script:win = $w
+  $script:view = $null
+  $script:cur = @{ slide = 0; clickIndex = 0; clickCount = 0; notes = ''; title = '' }
+  $script:needClick = $true
+  $script:needNotes = $true
+  $script:slowClock.Restart()
+  $script:cur.title = ''
   $hw = [long]0
   for ($i = 0; $i -lt 50 -and $hw -eq 0; $i++) {
     $hw = Find-ShowWindow $before ([string]$script:pres.Name)
@@ -280,13 +334,17 @@ function Start-Show([int]$slide) {
   Get-FitSize
   Place-Window
   if ($slide -gt 1) {
-    try { $n = [int]$script:pres.Slides.Count; if ($slide -gt $n) { $slide = $n }; $script:win.View.GotoSlide($slide) } catch { }
+    try { $n = [int]$script:pres.Slides.Count; if ($slide -gt $n) { $slide = $n }; (Get-View).GotoSlide($slide) } catch { }
   }
   $script:phase = 'running'
+  $script:cur.title = Get-Title
+  [void](Update-Fast)
 }
 
 function Resume-Show($v) {
-  try { if ([int]$v.State -eq 3 -or [int]$v.State -eq 4) { $v.State = 1; return $true } } catch { }
+  # Chi doc COM khi bo nho dem noi dang den/trang (khong ton mot lan goi COM cho moi lan bam).
+  if ($script:phase -ne 'black' -and $script:phase -ne 'white') { return $false }
+  try { if ([int]$v.State -eq 3 -or [int]$v.State -eq 4) { $v.State = 1; $script:phase = 'running'; return $true } } catch { }
   return $false
 }
 
@@ -311,20 +369,22 @@ function Handle-Cmd($c) {
   }
   if ($cmd -eq 'end') {
     if ($script:win) { try { $script:win.View.Exit() } catch { } }
-    $script:win = $null
-    $script:hwnd = [long]0
-    $script:phase = 'ended'
+    Set-Ended
     return
   }
   if ($script:win -eq $null) { return }
-  $v = $script:win.View
+  $v = Get-View
+  if ($v -eq $null) { return }
+  # Lenh dieu huong: goi COM ngay, khong doc truoc (moi lan doc co the ton 80-480 ms khi slide co video/hieu ung).
   switch ($cmd) {
     'next' {
       if (Resume-Show $v) { return }
-      $count = [int]$script:pres.Slides.Count
-      $slide = [int]$v.Slide.SlideIndex
-      # O slide cuoi, het animation: khong bam tiep (tranh man hinh "het slide" cua PowerPoint).
-      if ($slide -ge $count -and [int]$v.GetClickIndex() -ge [int]$v.GetClickCount()) { return }
+      # Gan slide cuoi (bo nho dem co the tre vai buoc): doc that de khong bam tiep o slide cuoi het animation
+      # (tranh man hinh "het slide" cua PowerPoint).
+      if ($script:lastCount -gt 0 -and $script:cur.slide -ge ($script:lastCount - 4)) {
+        $slide = [int]$v.Slide.SlideIndex
+        if ($slide -ge $script:lastCount -and [int]$v.GetClickIndex() -ge [int]$v.GetClickCount()) { return }
+      }
       $v.Next()
     }
     'previous' { if (Resume-Show $v) { return }; $v.Previous() }
@@ -338,9 +398,9 @@ function Handle-Cmd($c) {
       if ($n -gt $count) { $n = $count }
       $v.GotoSlide($n)
     }
-    'black' { $v.State = 3 }
-    'white' { $v.State = 4 }
-    'resume' { $v.State = 1 }
+    'black' { $v.State = 3; $script:phase = 'black' }
+    'white' { $v.State = 4; $script:phase = 'white' }
+    'resume' { $v.State = 1; $script:phase = 'running' }
   }
 }
 
@@ -350,6 +410,7 @@ function Close-All() {
   # Chi thoat PowerPoint neu chinh ta khoi dong no va khong con tep nao khac dang mo.
   try { if ($script:app -and $script:startedApp -and [int]$script:app.Presentations.Count -eq 0) { $script:app.Quit() } } catch { }
   $script:win = $null
+  $script:view = $null
   $script:pres = $null
   $script:app = $null
   [GC]::Collect()
@@ -363,29 +424,48 @@ try {
   Emit-Outline
   Publish $true
   $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding($false)))
-  $pending = $reader.ReadLineAsync()
+  $script:pending = $reader.ReadLineAsync()
   $clock = [System.Diagnostics.Stopwatch]::StartNew()
   $quit = $false
+  $navCmds = @('next', 'previous', 'first', 'last', 'goto')
   while (-not $quit) {
-    if ($pending.IsCompleted) {
-      $line = $pending.Result
+    # 1) Lenh luon di truoc: thuc thi ngay, bao ack, roi quay lai kiem tra lenh ke tiep (khong doc trang thai o day).
+    if ($script:pending.IsCompleted) {
+      $line = $script:pending.Result
       if ($line -eq $null) { break }
-      $pending = $reader.ReadLineAsync()
+      $script:pending = $reader.ReadLineAsync()
       if ($line.Trim().Length -gt 0) {
+        $cmdName = ''
         try {
           $c = $line | ConvertFrom-Json
-          if ([string]$c.cmd -eq 'quit') { $quit = $true } else { Handle-Cmd $c }
+          $cmdName = [string]$c.cmd
+          if ($cmdName -eq 'quit') { $quit = $true } else { Handle-Cmd $c }
         } catch { Send-Error 'command-failed' ($_.Exception.Message + ' [line ' + $_.InvocationInfo.ScriptLineNumber + ']') }
-        if ([string]$c.cmd -ne 'nudge') { Publish $true }
+        if ($navCmds -contains $cmdName) {
+          Emit ([ordered]@{ event = 'ack' })
+          $script:dirty = $true
+        } elseif ($cmdName -ne 'nudge' -and $cmdName -ne 'quit') {
+          [void](Update-Fast)
+          Publish $true
+        }
       }
-    } else {
-      Start-Sleep -Milliseconds 30
+      continue
     }
+    # 2) Doc trang thai luc ranh: sau lenh dieu huong (dirty) hoac moi 500 ms; moi buoc COM kiem tra lai lenh dang cho.
+    $did = $false
     if ($clock.ElapsedMilliseconds -ge 500) {
       $clock.Restart()
       try { Fix-Window } catch { }
-      Publish $false
+      $script:dirty = $true
     }
+    if ($script:dirty) {
+      if (Update-Fast) { $script:dirty = $false; Publish $false }
+      $did = $true
+    } elseif (Update-Slow) {
+      Publish $false
+      $did = $true
+    }
+    if (-not $did) { Start-Sleep -Milliseconds 15 }
   }
 } finally {
   Close-All

@@ -34,6 +34,8 @@ export type PptLiveMessage =
   | { kind: 'state'; state: PptLiveState }
   | { kind: 'error'; code: string; message: string }
   | { kind: 'outline'; titles: string[] }
+  /** Script đã chạy xong một lệnh điều hướng (cổng PptNavGate dùng để phát bước kế tiếp). */
+  | { kind: 'ack' }
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
 
@@ -48,6 +50,7 @@ export function parseLiveLine(line: string, id: string): PptLiveMessage | null {
     return null
   }
   if (j.event === 'error') return { kind: 'error', code: String(j.code ?? ''), message: String(j.message ?? '') }
+  if (j.event === 'ack') return { kind: 'ack' }
   if (j.event === 'outline') return { kind: 'outline', titles: Array.isArray(j.titles) ? j.titles.map((t) => String(t ?? '')) : [] }
   if (j.event !== 'state') return null
   if (!STATES.includes(j.state as PptLiveStateKind)) return null

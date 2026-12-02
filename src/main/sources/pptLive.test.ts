@@ -85,10 +85,32 @@ describe('PptLiveHost', () => {
     const { host, proc } = setup()
     void host.start('a', 'C:\\a.pptx')
     host.command('a', { cmd: 'next' })
+    proc.out('{"event":"ack"}\n')
     host.command('a', { cmd: 'goto', n: 5 })
     host.command('a', { cmd: 'evil' } as never)
     host.command('zzz', { cmd: 'next' })
     expect(proc.written.slice(1)).toEqual(['{"cmd":"next"}\n', '{"cmd":"goto","n":5}\n'])
+  })
+
+  it('bấm dồn khi PowerPoint bận: chỉ một lệnh điều hướng trong script, tối đa 1 bước chờ, ack mới phát tiếp', () => {
+    const { host, proc } = setup()
+    void host.start('a', 'C:\a.pptx')
+    for (let i = 0; i < 12; i++) host.command('a', { cmd: 'next' })
+    expect(proc.written.slice(1)).toEqual(['{"cmd":"next"}\n'])
+    proc.out('{"event":"ack"}\n')
+    expect(proc.written.slice(1)).toEqual(['{"cmd":"next"}\n', '{"cmd":"next"}\n'])
+    proc.out('{"event":"ack"}\n')
+    proc.out('{"event":"ack"}\n')
+    expect(proc.written.slice(1)).toHaveLength(2)
+  })
+
+  it('màn đen không bị chặn sau hàng chờ điều hướng', () => {
+    const { host, proc } = setup()
+    void host.start('a', 'C:\a.pptx')
+    host.command('a', { cmd: 'next' })
+    host.command('a', { cmd: 'next' })
+    host.command('a', { cmd: 'black' })
+    expect(proc.written.slice(1)).toEqual(['{"cmd":"next"}\n', '{"cmd":"black"}\n'])
   })
 
   it('người dùng đóng cửa sổ chiếu: trạng thái ended được chuyển tiếp', async () => {
@@ -154,6 +176,7 @@ describe('buildLiveScript', () => {
     expect(s).toContain('[string]$Path')
     expect(s).toContain('ShowType = 1')
     expect(s).toContain('$v.Next()')
+    expect(s).toContain("event = 'ack'")
     expect(s).toContain('GetClickIndex')
     expect(s).toContain('PPTFrameClass')
   })
