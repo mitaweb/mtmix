@@ -23,3 +23,14 @@ describe('mergeSettings (migration)', () => {
     expect(mergeSettings(base, { ffmpegPath: 'x' }).shortcuts).toEqual([])
   })
 })
+
+describe('mergeSettings autoOutputSecondary', () => {
+  it('file cũ chưa có khoá => mặc định bật', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { ffmpegPath: 'x' }).autoOutputSecondary).toBe(true)
+  })
+  it('giữ giá trị boolean đã lưu; giá trị hỏng => giữ bản gốc', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { autoOutputSecondary: false }).autoOutputSecondary).toBe(false)
+    const off = mergeSettings(DEFAULT_SETTINGS, { autoOutputSecondary: false })
+    expect(mergeSettings(off, { autoOutputSecondary: 'yes' } as never).autoOutputSecondary).toBe(false)
+  })
+})

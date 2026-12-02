@@ -112,6 +112,8 @@ export interface AppSettings {
   shortcuts: Binding[]
   /** Tự kiểm tra bản cập nhật (yên lặng) sau khi mở app. */
   autoCheckUpdates: boolean
+  /** Tự xuất Program ra màn hình 2 khi được cắm (và khi mở app nếu đã cắm sẵn). */
+  autoOutputSecondary: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -120,7 +122,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recordPattern: 'MTMix-yyyyMMdd-HHmmss',
   stream: { url: 'rtmp://localhost/live', key: '', bitrateKbps: 4500, audioKbps: 160 },
   shortcuts: cloneDefaultBindings(),
-  autoCheckUpdates: true
+  autoCheckUpdates: true,
+  autoOutputSecondary: true
 }
 
 export type MediaKind = 'image' | 'video' | 'audio'
@@ -208,6 +211,8 @@ export interface MtmixApi {
   closeNow(): void
   /** Danh sách màn hình cho cửa sổ output fullscreen. */
   listDisplays(): Promise<DisplayInfo[]>
+  /** Main báo cấu hình màn hình đổi (cắm / rút / đổi độ phân giải), đã debounce; trả về hàm huỷ đăng ký. */
+  onDisplaysChanged(cb: (displays: DisplayInfo[]) => void): () => void
   /** Đổi đường dẫn file cục bộ thành URL mà renderer đọc được. */
   fileUrl(path: string): string
   /** Input từ xa: luồng mạng, trình duyệt web, PowerPoint (main process). */

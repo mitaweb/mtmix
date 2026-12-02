@@ -77,6 +77,7 @@ const browserFallback: MtmixApi = {
   record: noOutput,
   stream: noOutput,
   listDisplays: async () => [],
+  onDisplaysChanged: () => () => undefined,
   setDirty: () => undefined,
   setLive: () => undefined,
   onSaveThenClose: () => () => undefined,

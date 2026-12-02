@@ -5,7 +5,7 @@ import { OUTPUT_IPC } from '@shared/output'
 import { createRemoteInputsApi } from '@shared/remoteInputs'
 import type { OutputState } from '@shared/output'
 import type { UpdateState } from '@shared/update'
-import type { GlobalShortcutStatus, MtmixApi, OutputApi } from '@shared/types'
+import type { DisplayInfo, GlobalShortcutStatus, MtmixApi, OutputApi } from '@shared/types'
 
 function outputApi(ch: { start: string; stop: string; chunk: string; status: string }): OutputApi {
   return {
@@ -56,6 +56,11 @@ const api: MtmixApi = {
   },
   closeNow: () => ipcRenderer.send(IPC.appCloseNow),
   listDisplays: () => ipcRenderer.invoke('output:list-displays'),
+  onDisplaysChanged: (cb) => {
+    const l = (_e: Electron.IpcRendererEvent, d: DisplayInfo[]): void => cb(d)
+    ipcRenderer.on(IPC.displaysChanged, l)
+    return () => ipcRenderer.removeListener(IPC.displaysChanged, l)
+  },
   fileUrl: toFileUrl,
   remote: createRemoteInputsApi(ipcRenderer, undefined, (dispatch) =>
     sharedTexture?.setSharedTextureReceiver(async (data, meta) => dispatch(data.importedSharedTexture, meta))
