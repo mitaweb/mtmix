@@ -1,11 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, net, powerSaveBlocker, protocol, screen } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, protocol, screen } from 'electron'
 import { constants as osConstants, getPriority, setPriority } from 'node:os'
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { FILE_SCHEME, IPC } from '@shared/ipc'
-import { parseByteRange } from '@shared/byteRange'
-import { fromFileUrl } from '@shared/fileUrl'
+import { handleFileRequest } from './fileProtocol'
 import { registerOutputIpc } from './ffmpeg/ipc'
 import { registerIpc } from './ipc'
 import { createLiveGuard } from './liveGuard'
@@ -113,33 +110,7 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   await getSettings() // nạp cache để getSettingsSync dùng được
-  protocol.handle(FILE_SCHEME, async (request) => {
-    const path = fromFileUrl(request.url)
-    if (!path) return new Response('Bad request', { status: 400 })
-    try {
-      // Phần tử media chỉ tua được khi nhận 206 + Content-Range (net.fetch(file://) trả 200 dù có Range).
-      const size = (await stat(path)).size
-      const range = parseByteRange(request.headers.get('range'), size)
-      if (range === 'unsatisfiable') {
-        return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Access-Control-Allow-Origin': '*' } })
-      }
-      const res = await net.fetch(pathToFileURL(path).toString(), {
-        headers: range ? { Range: `bytes=${range.start}-${range.end}` } : undefined,
-        bypassCustomProtocolHandlers: true
-      })
-      const headers = new Headers(res.headers)
-      headers.set('Access-Control-Allow-Origin', '*')
-      headers.set('Accept-Ranges', 'bytes')
-      if (range) {
-        headers.set('Content-Range', range.contentRange)
-        headers.set('Content-Length', String(range.length))
-        return new Response(res.body, { status: 206, statusText: 'Partial Content', headers })
-      }
-      return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
-    } catch {
-      return new Response('Not found', { status: 404 })
-    }
-  })
+  protocol.handle(FILE_SCHEME, handleFileRequest)
 
   registerIpc(() => mainWindow)
   ipcMain.on(IPC.appSetDirty, (_e, dirty: unknown) => {
