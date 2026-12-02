@@ -3,6 +3,7 @@
 
 import { OVERLAY_COUNT, type InputConfig } from '@shared/types'
 import type { ProductionAction, ProductionState } from '../store/production'
+import { FrameListeners } from './frameListeners'
 import { createSource, type ExtraSourceDeps, type InputSource } from './sources'
 import {
   computeTransitionFrame,
@@ -50,6 +51,7 @@ export class Compositor {
   private lastRafAt = 0
   private uiVisible = true
   private ticker: Worker | null = null
+  private programFrameListeners = new FrameListeners()
   private fpsFrames = 0
   private fpsSince = 0
 
@@ -125,6 +127,11 @@ export class Compositor {
       this.lastThumbs = 0
     }
     this.uiVisible = visible
+  }
+
+  /** Goi ngay sau khi Program ve xong moi frame (ke ca khi nhip Worker thay rAF luc cua so thu nho). */
+  onProgramFrame(cb: () => void): () => void {
+    return this.programFrameListeners.add(cb)
   }
 
   start(): void {
@@ -210,6 +217,7 @@ export class Compositor {
     }
 
     this.renderProgram(state)
+    this.programFrameListeners.emit()
     // Preview và thumbnail chỉ phục vụ giao diện: cửa sổ thu nhỏ / bị che thì bỏ qua (Program vẫn chạy cho ghi / stream).
     const uiVisible = this.uiVisible
     if (uiVisible && now - this.lastPreview >= PREVIEW_INTERVAL_MS - 2) {
