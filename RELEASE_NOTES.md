@@ -1,3 +1,5 @@
-## MTMix 0.4.1
+## MTMix 0.4.2
 
-- PowerPoint trình chiếu: cửa sổ trình chiếu chạy ngầm giờ "bấm xuyên qua" và không lấy tiêu điểm. Lỡ bấm vào slide không còn làm video trong slide tạm dừng hay làm hình trên MTMix bị đen. Điều khiển slide bằng nút trong MTMix hoặc bút trình chiếu như cũ.
+- Ctrl + lăn chuột trên danh sách input: phóng to / thu nhỏ các ô (50%–150%). Các ô tự xuống hàng, cuộn dọc. Bấm nút % ở đầu danh sách để về 100%.
+- Kéo mép trên của danh sách input để đổi chiều cao khung (bấm đúp để về mặc định). Khung cao hơn thì phóng to được nhiều hơn.
+- Mức thu phóng và chiều cao khung được nhớ cho lần mở sau.

@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { pptMode, type PowerPointInput } from '@shared/remoteInputs'
 import { OVERLAY_COUNT, type InputConfig } from '@shared/types'
 import { getCompositor } from '../engine/engine'
+import { STRIP_HEIGHT_DEFAULT, STRIP_HEIGHT_KEY, STRIP_ZOOM_KEY, clampStripHeight, nextStripZoom, parseStripZoom } from './stripZoom'
 import { formatDb } from '../engine/audio/math'
 import { dbToSlider, sliderToDb, toMixerDb, withAudio } from '../store/audio'
 import { navPatch, supportsNav } from '../store/navigation'
@@ -367,19 +368,109 @@ export function InputStrip() {
   const activeTabId = useStore((s) => s.production.activeTabId)
   const visible = useMemo(() => visibleInputs({ inputs, tabs, activeTabId }), [inputs, tabs, activeTabId])
   const activeTab = tabs.find((t) => t.id === activeTabId)
+
+  // Ctrl + lăn chuột trên danh sách: phóng to / thu nhỏ các ô (nhớ theo máy, chỉ là tiện ích hiển thị).
+  const [zoom, setZoom] = useState(() => {
+    try {
+      return parseStripZoom(localStorage.getItem(STRIP_ZOOM_KEY))
+    } catch {
+      return 1
+    }
+  })
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  // Chiều cao khung danh sách: kéo mép trên để đổi (khung cao hơn thì phóng to được nhiều hơn). Nhớ theo máy.
+  const [stripH, setStripH] = useState(() => {
+    try {
+      const n = Number(localStorage.getItem(STRIP_HEIGHT_KEY))
+      return Number.isFinite(n) && n > 0 ? n : STRIP_HEIGHT_DEFAULT
+    } catch {
+      return STRIP_HEIGHT_DEFAULT
+    }
+  })
+  const startResize = (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.preventDefault()
+    const startY = e.clientY
+    const startH = stripH
+    const target = e.currentTarget
+    target.setPointerCapture(e.pointerId)
+    const move = (ev: PointerEvent): void => setStripH(clampStripHeight(startH + (startY - ev.clientY), window.innerHeight))
+    const up = (): void => {
+      target.removeEventListener('pointermove', move)
+      target.removeEventListener('pointerup', up)
+      target.removeEventListener('pointercancel', up)
+    }
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', up)
+    target.addEventListener('pointercancel', up)
+  }
+  useEffect(() => {
+    try {
+      localStorage.setItem(STRIP_HEIGHT_KEY, String(Math.round(stripH)))
+    } catch {
+      /* bỏ qua */
+    }
+  }, [stripH])
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  useEffect(() => {
+    const el = panelRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent): void => {
+      if (!e.ctrlKey) return
+      e.preventDefault() // không để trang / Chromium tự thu phóng
+      // Mức phóng to tối đa = vừa đủ để một hàng ô nằm trọn trong khung (đo chiều cao ô ở 100%).
+      const tile = el.querySelector('article')
+      const z = zoomRef.current
+      const fitMax = tile ? (el.clientHeight - 12) / (tile.getBoundingClientRect().height / z) : undefined
+      setZoom(nextStripZoom(z, e.deltaY, fitMax))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+  useEffect(() => {
+    try {
+      localStorage.setItem(STRIP_ZOOM_KEY, String(zoom))
+    } catch {
+      /* không lưu được thì thôi */
+    }
+  }, [zoom])
+
   return (
-    <section className="flex h-[332px] shrink-0 flex-col border-t border-line bg-bg" aria-label="Danh sách input">
+    <section
+      className="relative flex shrink-0 flex-col border-t border-line bg-bg"
+      style={{ height: clampStripHeight(stripH, window.innerHeight) }}
+      aria-label="Danh sách input"
+    >
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Kéo để đổi chiều cao danh sách input"
+        title="Kéo để đổi chiều cao danh sách input (bấm đúp: về mặc định)"
+        className="absolute inset-x-0 -top-1 z-20 h-2 cursor-row-resize hover:bg-accent/40"
+        onPointerDown={startResize}
+        onDoubleClick={() => setStripH(STRIP_HEIGHT_DEFAULT)}
+      />
       <div className="flex h-9 shrink-0 items-center gap-3 px-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-wide text-mute">Input ({inputs.length})</h2>
         <AddMenu />
-        <span className="text-[11px] text-mute">Phím 1–9: Preview. PageDown/PageUp hoặc ←/→: slide PowerPoint, B: màn đen. Tuỳ chỉnh phím tắt ở Cài đặt → Phím tắt. Kéo ô để sắp xếp hoặc thả lên tab. Chuột phải để chuyển tab.</span>
+        <button
+          className="btn !min-h-[24px] !px-2 text-[11px] tabular-nums"
+          title="Ctrl + lăn chuột trên danh sách để phóng to / thu nhỏ các ô input. Bấm để về 100%."
+          aria-label={`Thu phóng danh sách input: ${Math.round(zoom * 100)}%. Bấm để về 100%`}
+          onClick={() => setZoom(1)}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <span className="text-[11px] text-mute">Ctrl + lăn chuột: thu phóng. Phím 1–9: Preview. PageDown/PageUp hoặc ←/→: slide PowerPoint, B: màn đen. Tuỳ chỉnh phím tắt ở Cài đặt → Phím tắt. Kéo ô để sắp xếp hoặc thả lên tab. Chuột phải để chuyển tab.</span>
       </div>
       <InputTabs />
       <div
         role="tabpanel"
         id={TABPANEL_ID}
         aria-labelledby={`input-tab-${activeTabId ?? 'all'}`}
-        className="flex min-h-0 flex-1 items-start gap-2 overflow-x-auto overflow-y-hidden px-3 pb-2 pt-2"
+        ref={panelRef}
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-2 pt-2"
       >
         {visible.length === 0 && (
           <div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-line text-mute">
@@ -388,9 +479,14 @@ export function InputStrip() {
               : `Tab "${activeTab?.name ?? ''}" chưa có input. Chuột phải vào một ô input, chọn "Chuyển vào tab", hoặc kéo ô thả lên tab.`}
           </div>
         )}
-        {visible.map(({ input, number }) => (
-          <Tile key={input.id} input={input} index={number - 1} />
-        ))}
+        {visible.length > 0 && (
+          // CSS zoom phóng cả ô (hình, chữ, nút); các ô tự xuống hàng, cuộn dọc.
+          <div className="flex flex-wrap items-start gap-2" style={{ zoom }}>
+            {visible.map(({ input, number }) => (
+              <Tile key={input.id} input={input} index={number - 1} />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   )
