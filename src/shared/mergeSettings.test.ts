@@ -34,3 +34,12 @@ describe('mergeSettings autoOutputSecondary', () => {
     expect(mergeSettings(off, { autoOutputSecondary: 'yes' } as never).autoOutputSecondary).toBe(false)
   })
 })
+
+describe('mergeSettings perfLog', () => {
+  it('defaults to on and accepts only booleans', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { ffmpegPath: 'x' }).perfLog).toBe(true)
+    const off = mergeSettings(DEFAULT_SETTINGS, { perfLog: false })
+    expect(off.perfLog).toBe(false)
+    expect(mergeSettings(off, { perfLog: 'no' } as never).perfLog).toBe(false)
+  })
+})

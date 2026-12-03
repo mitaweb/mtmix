@@ -64,3 +64,28 @@ describe('capBackingSize', () => {
     expect(capBackingSize({ width: 3840, height: 2160 }, 0, 0)).toEqual({ width: 3840, height: 2160 })
   })
 })
+
+describe('shouldMirror (giới hạn số lần chép sang Output)', async () => {
+  const { shouldMirror, OUTPUT_MIRROR_FPS } = await import('./geometry')
+  const interval = 1000 / OUTPUT_MIRROR_FPS
+  it('Output tối đa 30 khung/giây: compositor 60 Hz thì chỉ chép một nửa số khung', () => {
+    expect(OUTPUT_MIRROR_FPS).toBe(30)
+    let last = -Infinity
+    let copies = 0
+    for (let i = 0; i < 60; i++) {
+      const now = i * (1000 / 60)
+      if (shouldMirror(now, last)) {
+        copies++
+        last = now
+      }
+    }
+    expect(copies).toBe(30)
+  })
+  it('nhịp chậm hơn 30 (cửa sổ chính thu nhỏ) thì khung nào cũng chép', () => {
+    expect(shouldMirror(1000, 1000 - interval)).toBe(true)
+    expect(shouldMirror(1000, 1000 - 40)).toBe(true)
+  })
+  it('lần đầu luôn chép', () => {
+    expect(shouldMirror(0, -Infinity)).toBe(true)
+  })
+})

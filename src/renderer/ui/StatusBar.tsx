@@ -1,5 +1,8 @@
 import { PROGRAM_SIZE, TARGET_FPS } from '../engine/compositor'
 import { formatBitrate, outputTone, type OutputKind } from '../store/outputs'
+import { useEffect, useState } from 'react'
+import { recentStalls } from '@shared/perf'
+import { usePerfStalls } from '../store/perfStalls'
 import { useStore } from '../store/useStore'
 
 const TONE_TEXT = {
@@ -32,6 +35,23 @@ function OutputIndicator({ kind }: { kind: OutputKind }) {
   )
 }
 
+function StallBadge() {
+  const list = usePerfStalls((s) => s.list)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 2000)
+    return () => window.clearInterval(t)
+  }, [])
+  const { count, last } = recentStalls(list, now)
+  if (count === 0 || !last) return null
+  const at = new Date(last.at).toLocaleTimeString('vi-VN')
+  return (
+    <span className="rounded bg-warn/20 px-1.5 font-semibold tabular-nums text-warn" role="status" title={`Lần giật gần nhất lúc ${at}\n${last.causes.join('\n')}`}>
+      Giật: {count} lần
+    </span>
+  )
+}
+
 export function StatusBar() {
   const fps = useStore((s) => s.fps)
   const toast = useStore((s) => s.toast)
@@ -46,6 +66,7 @@ export function StatusBar() {
       </span>
       <OutputIndicator kind="record" />
       <OutputIndicator kind="stream" />
+      <StallBadge />
       <div className="flex-1" />
       {toast && (
         <span role="status" className="text-ink">

@@ -13,6 +13,7 @@ import { toOutputSettings } from './outputSettings'
 import { getSettings, getSettingsSync } from './settings'
 import { disposeGlobalShortcuts, registerShortcutIpc } from './shortcuts'
 import { registerUpdaterIpc } from './updater/service'
+import { startPerfService } from './perf/service'
 
 // App desktop: cho phép AudioContext chạy không cần cử chỉ người dùng (video có tiếng chạy qua mixer).
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
@@ -27,6 +28,7 @@ let mainWindow: BrowserWindow | null = null
 let allowClose = false
 let projectDirty = false
 let disposeRemote: () => Promise<void> = async () => undefined
+let disposePerf: () => Promise<void> = async () => undefined
 
 // Phải đăng ký trước app.ready: scheme đọc file cục bộ cho <video>/<img>
 // (hỗ trợ Range, CORS để canvas không bị "tainted" khi captureStream ở phase 2).
@@ -133,6 +135,7 @@ app.whenReady().then(async () => {
   registerOutputIpc(ipcMain, () => mainWindow, () => toOutputSettings(getSettingsSync(), app.getPath('videos')))
   disposeRemote = registerRemoteInputIpc({ getWindow: () => mainWindow, getFfmpegPath: () => getSettingsSync().ffmpegPath })
   registerShortcutIpc(() => mainWindow)
+  disposePerf = startPerfService({ ipcMain, getWindow: () => mainWindow, isEnabled: () => getSettingsSync().perfLog })
   registerUpdaterIpc({
     getWindow: () => mainWindow,
     // Bước cài chạy ngoài app: thoát hẳn, không hỏi lưu lại (renderer đã xử lý trước khi gọi).
@@ -160,7 +163,7 @@ app.on('before-quit', (e) => {
   if (remoteDisposed) return
   remoteDisposed = true
   e.preventDefault()
-  void Promise.race([disposeRemote().catch(() => undefined), new Promise<void>((r) => setTimeout(r, 8000))]).finally(() => app.quit())
+  void Promise.race([Promise.all([disposeRemote(), disposePerf()]).catch(() => undefined), new Promise<void>((r) => setTimeout(r, 8000))]).finally(() => app.quit())
 })
 
 app.on('will-quit', disposeGlobalShortcuts)
