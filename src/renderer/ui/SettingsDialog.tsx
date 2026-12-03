@@ -132,6 +132,20 @@ function Form({ initial, onClose, onSave }: { initial: AppSettings; onClose: () 
             </span>
           </span>
         </label>
+        <div className="flex items-start gap-2">
+          <label className="flex flex-1 items-start gap-2">
+            <input type="checkbox" className="mt-0.5" checked={draft.perfLog} onChange={(e) => setDraft({ ...draft, perfLog: e.target.checked })} />
+            <span>
+              <span className="text-[12px] font-medium text-ink">Ghi nhật ký hiệu năng</span>
+              <span className="mt-0.5 block text-[11px] text-mute">
+                Ghi nhịp frame, CPU, GPU và tiến trình nặng mỗi giây (rất nhẹ) vào Documents\MTMix\logs để tìm nguyên nhân giật. Gửi file này cho nhà phát triển khi cần.
+              </span>
+            </span>
+          </label>
+          <button type="button" className="btn shrink-0" onClick={() => void api.perf.openLogDir()}>
+            Mở thư mục nhật ký
+          </button>
+        </div>
         <fieldset className="flex flex-col gap-3 rounded border border-line p-3">
           <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-mute">Stream RTMP</legend>
           <label className="block">

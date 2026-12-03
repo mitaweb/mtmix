@@ -86,7 +86,8 @@ const browserFallback: MtmixApi = {
   fileUrl: toFileUrl,
   remote: noRemote,
   shortcuts: noShortcuts,
-  updater: noUpdater
+  updater: noUpdater,
+  perf: { sendSample: () => undefined, onStall: () => () => undefined, openLogDir: async () => '' }
 }
 
 export const api: MtmixApi = window.mtmix ?? browserFallback

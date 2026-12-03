@@ -15,6 +15,8 @@ import { TopBar } from './TopBar'
 import { TransitionColumn } from './TransitionColumn'
 import { useShortcuts } from './useShortcuts'
 import { useUpdater } from '../store/updater'
+import { usePerfStalls } from '../store/perfStalls'
+import { startPerfMonitor } from '../perf/monitor'
 
 export function App() {
   const programName = useStore((s) => s.production.inputs.find((i) => i.id === s.production.programId)?.name ?? 'Trống')
@@ -24,6 +26,10 @@ export function App() {
   useShortcuts()
 
   useEffect(() => useUpdater.getState().init(), [])
+  useEffect(() => usePerfStalls.getState().init(), [])
+  // Nhật ký hiệu năng (cài đặt "Ghi nhật ký hiệu năng"): chỉ đo khi bật.
+  const perfLog = useStore((s) => s.settings.perfLog)
+  useEffect(() => (perfLog ? startPerfMonitor() : undefined), [perfLog])
 
   useEffect(() => {
     startEngine()

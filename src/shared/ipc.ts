@@ -25,7 +25,10 @@ export const IPC = {
   updaterDownload: 'updater:download',
   updaterCancel: 'updater:cancel',
   updaterInstall: 'updater:install',
-  updaterState: 'updater:state'
+  updaterState: 'updater:state',
+  perfSample: 'perf:sample',
+  perfStall: 'perf:stall',
+  perfOpenDir: 'perf:open-dir'
 } as const
 
 /** Scheme tuỳ chỉnh để renderer đọc file cục bộ (video có Range). */

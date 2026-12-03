@@ -6,8 +6,8 @@ import {
   capBackingSize,
   mirrorDestRect,
   outputBackingSize,
-  type Rect
-} from './geometry'
+  type Rect, shouldMirror } from './geometry'
+import { FrameListeners } from '../frameListeners'
 
 export interface OutputDisplay {
   id: number
@@ -30,6 +30,8 @@ export class ProgramOutputWindow {
   private poll: number | null = null
   private idleTimer: number | null = null
   private closedCbs = new Set<() => void>()
+  /** Phát sau mỗi lần copy Program sang cửa sổ output (đo nhịp mirror cho nhật ký hiệu năng). */
+  readonly mirrorFrames = new FrameListeners()
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -109,8 +111,13 @@ export class ProgramOutputWindow {
     let dh = 0
     // Copy theo nhip compositor (sau moi frame Program), khong dung rAF cua child: vsync cua man hinh chieu
     // (vd 30 Hz) khong con keo cham cua so chinh. Frame thua bi compositor cua child bo.
+    let lastCopy = -Infinity
     const copy = (): void => {
       if (this.child !== child || child.closed) return
+      // Tối đa OUTPUT_MIRROR_FPS lần/giây (khi cửa sổ chính hiển thị, compositor chạy 60 Hz).
+      const now = performance.now()
+      if (!dirty && !shouldMirror(now, lastCopy)) return
+      lastCopy = now
       if (dirty || src.width !== sw || src.height !== sh) {
         const size = capBackingSize(outputBackingSize(child.innerWidth, child.innerHeight, child.devicePixelRatio), src.width, src.height)
         if (size.width !== bw || size.height !== bh) {
@@ -129,6 +136,7 @@ export class ProgramOutputWindow {
         dirty = false
       }
       if (sw > 0 && sh > 0) ctx.drawImage(src, 0, 0, sw, sh, dx, dy, dw, dh)
+      this.mirrorFrames.emit()
     }
     child.addEventListener('resize', () => {
       dirty = true

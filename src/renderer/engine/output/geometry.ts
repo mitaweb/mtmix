@@ -75,3 +75,15 @@ export const OUTPUT_DOCUMENT_CSS =
   'video{width:100%;height:100%;object-fit:contain;background:#000;display:block;pointer-events:none}' +
   'canvas{width:100%;height:100%;background:#000;display:block;pointer-events:none}' +
   'body.idle{cursor:none}'
+
+/**
+ * Số lần chép Program sang cửa sổ Output mỗi giây. Compositor vẽ theo nhịp màn hình chính (60 Hz) nhưng nguồn
+ * video là 30 fps: chép 60 lần thì một nửa là khung trùng, và màn hình 2 dạng không dây (spacedesk / skyPC)
+ * phải nén 60 khung/giây nên rớt khung, giật. 30 = đúng nhịp nguồn và nhịp ghi / stream.
+ */
+export const OUTPUT_MIRROR_FPS = 30
+
+/** Có chép khung này sang Output không (now, lastCopy: ms). Dung sai 2 ms để nhịp 60 Hz chép đều mỗi khung thứ hai. */
+export function shouldMirror(now: number, lastCopy: number): boolean {
+  return now - lastCopy >= 1000 / OUTPUT_MIRROR_FPS - 2
+}

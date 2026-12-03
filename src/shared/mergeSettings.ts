@@ -8,6 +8,7 @@ export function mergeSettings(base: AppSettings, patch: Partial<AppSettings> | u
     ...patch,
     stream: { ...base.stream, ...(patch?.stream ?? {}) },
     shortcuts: sanitizeBindings(patch?.shortcuts) ?? base.shortcuts,
-    autoOutputSecondary: typeof patch?.autoOutputSecondary === 'boolean' ? patch.autoOutputSecondary : base.autoOutputSecondary
+    autoOutputSecondary: typeof patch?.autoOutputSecondary === 'boolean' ? patch.autoOutputSecondary : base.autoOutputSecondary,
+    perfLog: typeof patch?.perfLog === 'boolean' ? patch.perfLog : base.perfLog
   }
 }

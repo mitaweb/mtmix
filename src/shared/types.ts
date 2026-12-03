@@ -3,6 +3,7 @@
 import { cloneDefaultBindings, type Binding } from './shortcuts'
 import type { ExtraInputConfig, ExtraInputKind } from './inputKinds2'
 import type { OutputStartResult, OutputState } from './output'
+import type { RendererPerf } from './perf'
 import type { UpdaterInfo, UpdateState } from './update'
 import type { RemoteInputConfig, RemoteInputKind, RemoteInputsApi } from './remoteInputs'
 
@@ -114,6 +115,8 @@ export interface AppSettings {
   autoCheckUpdates: boolean
   /** Tự xuất Program ra màn hình 2 khi được cắm (và khi mở app nếu đã cắm sẵn). */
   autoOutputSecondary: boolean
+  /** Ghi nhật ký hiệu năng (JSON lines) để tìm nguyên nhân giật. */
+  perfLog: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -123,7 +126,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   stream: { url: 'rtmp://localhost/live', key: '', bitrateKbps: 4500, audioKbps: 160 },
   shortcuts: cloneDefaultBindings(),
   autoCheckUpdates: true,
-  autoOutputSecondary: true
+  autoOutputSecondary: true,
+  perfLog: true
 }
 
 export type MediaKind = 'image' | 'video' | 'audio'
@@ -184,6 +188,23 @@ export interface ShortcutsApi {
   onGlobalTrigger(cb: (bindingId: string) => void): () => void
 }
 
+/** Nhật ký hiệu năng: renderer gửi mẫu mỗi giây, main báo lại khi phát hiện giật. */
+export interface PerfApi {
+  sendSample(sample: RendererPerf): void
+  /** Main báo một lần giật (nguyên nhân cập nhật thêm khi chụp xong tiến trình nặng). */
+  onStall(cb: (e: PerfStallEvent) => void): () => void
+  /** Mở thư mục nhật ký trong Explorer. */
+  openLogDir(): Promise<string>
+}
+
+export interface PerfStallEvent {
+  /** Thời điểm (ms epoch) của lần giật. */
+  at: number
+  /** true: lần giật mới; false: chỉ bổ sung nguyên nhân cho lần giật trước. */
+  isNew: boolean
+  causes: string[]
+}
+
 /** API typed expose qua preload: window.mtmix */
 export interface MtmixApi {
   platform: string
@@ -219,4 +240,5 @@ export interface MtmixApi {
   remote: RemoteInputsApi
   shortcuts: ShortcutsApi
   updater: UpdaterApi
+  perf: PerfApi
 }
