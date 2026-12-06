@@ -5,6 +5,7 @@ import { OUTPUT_IPC } from '@shared/output'
 import { createRemoteInputsApi } from '@shared/remoteInputs'
 import type { OutputState } from '@shared/output'
 import type { UpdateState } from '@shared/update'
+import type { PerfLoad } from '@shared/perf'
 import type { DisplayInfo, GlobalShortcutStatus, MtmixApi, OutputApi, PerfStallEvent } from '@shared/types'
 
 function outputApi(ch: { start: string; stop: string; chunk: string; status: string }): OutputApi {
@@ -84,7 +85,12 @@ const api: MtmixApi = {
       ipcRenderer.on(IPC.perfStall, l)
       return () => ipcRenderer.removeListener(IPC.perfStall, l)
     },
-    openLogDir: () => ipcRenderer.invoke(IPC.perfOpenDir)
+    openLogDir: () => ipcRenderer.invoke(IPC.perfOpenDir),
+    onStats: (cb) => {
+      const l = (_e: Electron.IpcRendererEvent, s: PerfLoad): void => cb(s)
+      ipcRenderer.on(IPC.perfStats, l)
+      return () => ipcRenderer.removeListener(IPC.perfStats, l)
+    }
   },
   shortcuts: {
     exportFile: (json) => ipcRenderer.invoke(IPC.shortcutsExport, json),

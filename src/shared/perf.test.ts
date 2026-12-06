@@ -90,11 +90,21 @@ describe('StallDetector', () => {
     const r = d.update(renderer({ prog: gaps({ fps: 14, count: 14 }) }))
     expect(r.reasons).toContain('program-fps')
   })
-  it('UI rAF gap counts only while the window is visible', () => {
+  it('UI rAF gap while Program keeps running is a UI pause, not a stall (projector unaffected)', () => {
     const d = new StallDetector()
     warm(d)
-    expect(d.update(renderer({ raf: gaps({ max: 500 }), visible: false })).stalled).toBe(false)
-    expect(d.update(renderer({ raf: gaps({ max: 500 }) })).reasons).toContain('ui-gap')
+    expect(d.update(renderer({ raf: gaps({ max: 500 }), visible: false })).uiPause).toBe(false)
+    const v = d.update(renderer({ raf: gaps({ count: 33, fps: 33, max: 917 }) }))
+    expect(v.stalled).toBe(false)
+    expect(v.uiPause).toBe(true)
+    expect(v.reasons).toEqual([])
+  })
+  it('UI gap together with a Program gap is a stall', () => {
+    const d = new StallDetector()
+    warm(d)
+    const v = d.update(renderer({ raf: gaps({ max: 500 }), prog: gaps({ max: 450 }) }))
+    expect(v.stalled).toBe(true)
+    expect(v.reasons).toContain('program-gap')
   })
   it('rAF throttled to ~1 Hz (window occluded) is not a stall while Program keeps running', () => {
     const d = new StallDetector()
@@ -235,5 +245,21 @@ describe('stall list (status bar badge)', () => {
     for (let i = 0; i < 80; i++) l = applyStallEvent(l, { at: i, isNew: true, causes: [] })
     expect(l.length).toBe(50)
     expect(l[49].at).toBe(79)
+  })
+})
+
+describe('formatLoad (thanh trạng thái CPU / RAM)', async () => {
+  const { formatLoad } = await import('./perf')
+  it('CPU MTMix và CPU máy theo % toàn máy, RAM theo GB', () => {
+    expect(formatLoad({ appCpu: 1.14, sysCpu: 15.06, appMemMB: 612, freeMB: 19000, totalMB: 32373 })).toEqual({
+      appCpu: '1%',
+      sysCpu: '15%',
+      appMem: '0.6 GB',
+      sysMem: '13.1/31.6 GB',
+      sysMemPct: 41
+    })
+  })
+  it('chưa có số liệu CPU máy thì hiện gạch ngang', () => {
+    expect(formatLoad({ appCpu: 0, sysCpu: null, appMemMB: 0, freeMB: 0, totalMB: 0 }).sysCpu).toBe('–')
   })
 })
