@@ -87,7 +87,7 @@ const browserFallback: MtmixApi = {
   remote: noRemote,
   shortcuts: noShortcuts,
   updater: noUpdater,
-  perf: { sendSample: () => undefined, onStall: () => () => undefined, openLogDir: async () => '' }
+  perf: { sendSample: () => undefined, onStall: () => () => undefined, openLogDir: async () => '', onStats: () => () => undefined }
 }
 
 export const api: MtmixApi = window.mtmix ?? browserFallback

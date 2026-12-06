@@ -75,9 +75,11 @@ export interface StallVerdict {
   stalled: boolean
   newEpisode: boolean
   reasons: StallReason[]
+  /** Chỉ cửa sổ giao diện tạm dừng vẽ (bị che / chuyển chương trình) trong khi Program vẫn đều: màn chiếu không bị ảnh hưởng. */
+  uiPause: boolean
 }
 
-/** "Giật" = khoảng cách frame > 200 ms, hoặc nhịp Program < 20 fps trong cả giây, hoặc luồng giao diện treo >= 200 ms. */
+/** "Giật" = Program hở > 200 ms, hoặc nhịp Program < 20 fps trong cả giây, hoặc luồng giao diện treo (long task) >= 200 ms. */
 export class StallDetector {
   private seen = 0
   private inStall = false
@@ -90,15 +92,16 @@ export class StallDetector {
       else {
         if (r.prog.max > STALL_GAP_MS) reasons.push('program-gap')
         if (r.elapsedMs >= 500 && r.prog.fps < STALL_MIN_PROGRAM_FPS) reasons.push('program-fps')
-        // rAF bị Chromium hạ còn ~1 Hz khi cửa sổ bị che (bình thường, Program vẫn chạy): chỉ tính khi rAF đang chạy thật.
-        if (r.visible && r.raf.count >= 10 && r.raf.max > STALL_GAP_MS) reasons.push('ui-gap')
         if (r.longTasks.maxMs >= STALL_GAP_MS) reasons.push('long-task')
       }
     }
     const stalled = reasons.length > 0
+    // Giao diện khựng (rAF hở > 200 ms) mà Program vẫn đều: không phải giật hình chiếu, chỉ ghi nhận riêng.
+    // (rAF bị Chromium hạ còn ~1 Hz khi cửa sổ bị che là bình thường: chỉ xét khi rAF đang chạy thật.)
+    const uiPause = !warm && !stalled && r !== null && r.visible && r.raf.count >= 10 && r.raf.max > STALL_GAP_MS
     const newEpisode = stalled && !this.inStall
     this.inStall = stalled
-    return { stalled, newEpisode, reasons }
+    return { stalled, newEpisode, reasons, uiPause }
   }
 }
 
@@ -213,4 +216,25 @@ export function applyStallEvent(list: readonly StallEpisode[], e: { at: number; 
 export function recentStalls(list: readonly StallEpisode[], now: number, windowMs = 60_000): { count: number; last: StallEpisode | null } {
   const recent = list.filter((s) => now - s.at <= windowMs)
   return { count: recent.length, last: recent[recent.length - 1] ?? null }
+}
+
+/** Số liệu tải mỗi giây cho thanh trạng thái (CPU theo % toàn máy, như Task Manager). */
+export interface PerfLoad {
+  appCpu: number
+  sysCpu: number | null
+  appMemMB: number
+  freeMB: number
+  totalMB: number
+}
+
+export function formatLoad(l: PerfLoad): { appCpu: string; sysCpu: string; appMem: string; sysMem: string; sysMemPct: number } {
+  const gb = (mb: number): string => (mb / 1024).toFixed(1)
+  const used = Math.max(0, l.totalMB - l.freeMB)
+  return {
+    appCpu: `${Math.round(l.appCpu)}%`,
+    sysCpu: l.sysCpu === null ? '–' : `${Math.round(l.sysCpu)}%`,
+    appMem: `${gb(l.appMemMB)} GB`,
+    sysMem: `${gb(used)}/${gb(l.totalMB)} GB`,
+    sysMemPct: l.totalMB > 0 ? Math.round((used / l.totalMB) * 100) : 0
+  }
 }

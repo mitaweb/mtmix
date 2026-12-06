@@ -28,6 +28,7 @@ export const IPC = {
   updaterState: 'updater:state',
   perfSample: 'perf:sample',
   perfStall: 'perf:stall',
+  perfStats: 'perf:stats',
   perfOpenDir: 'perf:open-dir'
 } as const
 

@@ -1,7 +1,8 @@
 import { PROGRAM_SIZE, TARGET_FPS } from '../engine/compositor'
 import { formatBitrate, outputTone, type OutputKind } from '../store/outputs'
 import { useEffect, useState } from 'react'
-import { recentStalls } from '@shared/perf'
+import { formatLoad, recentStalls, type PerfLoad } from '@shared/perf'
+import { api } from '../bridge'
 import { usePerfStalls } from '../store/perfStalls'
 import { useStore } from '../store/useStore'
 
@@ -32,6 +33,26 @@ function OutputIndicator({ kind }: { kind: OutputKind }) {
     <span className={`tabular-nums ${TONE_TEXT[tone]}`} title={title}>
       {name} {state}
     </span>
+  )
+}
+
+/** CPU (MTMix / toàn máy, % như Task Manager) và RAM (MTMix / đang dùng trên tổng), cập nhật mỗi giây. */
+function LoadIndicator() {
+  const [load, setLoad] = useState<PerfLoad | null>(null)
+  useEffect(() => api.perf.onStats(setLoad), [])
+  if (!load) return null
+  const f = formatLoad(load)
+  const hot = load.sysCpu !== null && load.sysCpu >= 85
+  const memHot = f.sysMemPct >= 90
+  return (
+    <>
+      <span className={`tabular-nums ${hot ? 'font-semibold text-warn' : ''}`} title="CPU: MTMix / toàn máy (% toàn bộ CPU, như Task Manager)">
+        CPU {f.appCpu} / máy {f.sysCpu}
+      </span>
+      <span className={`tabular-nums ${memHot ? 'font-semibold text-warn' : ''}`} title="RAM: MTMix · máy đang dùng / tổng">
+        RAM {f.appMem} · máy {f.sysMem}
+      </span>
+    </>
   )
 }
 
@@ -66,6 +87,7 @@ export function StatusBar() {
       </span>
       <OutputIndicator kind="record" />
       <OutputIndicator kind="stream" />
+      <LoadIndicator />
       <StallBadge />
       <div className="flex-1" />
       {toast && (

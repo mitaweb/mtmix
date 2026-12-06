@@ -159,7 +159,15 @@ export function startPerfService(deps: PerfServiceDeps): () => Promise<void> {
     const sec = buildSec(r, now)
     lastSampleAt = now
     writer.write('sec', sec)
+    {
+      const a = sec['app'] as { cpu: number; memMB: number }
+      const s = sec['sys'] as { cpuPct: number | null; freeMB: number; totalMB: number }
+      const w = deps.getWindow()
+      if (w && !w.isDestroyed()) w.webContents.send(IPC.perfStats, { appCpu: a.cpu, sysCpu: s.cpuPct, appMemMB: a.memMB, freeMB: s.freeMB, totalMB: s.totalMB })
+    }
     const v = detector.update(r)
+    // Giao diện tạm dừng nhưng Program vẫn đều: ghi riêng, không báo "Giật".
+    if (v.uiPause) writer.write('uiPause', { raf: r?.raf, prog: r?.prog, visible: r?.visible })
     if (!v.stalled) return
     const sys = sec['sys'] as { cpuPct: number | null; freeMB: number; totalMB: number }
     const ctx = {

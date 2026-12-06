@@ -3,7 +3,7 @@
 import { cloneDefaultBindings, type Binding } from './shortcuts'
 import type { ExtraInputConfig, ExtraInputKind } from './inputKinds2'
 import type { OutputStartResult, OutputState } from './output'
-import type { RendererPerf } from './perf'
+import type { PerfLoad, RendererPerf } from './perf'
 import type { UpdaterInfo, UpdateState } from './update'
 import type { RemoteInputConfig, RemoteInputKind, RemoteInputsApi } from './remoteInputs'
 
@@ -195,6 +195,8 @@ export interface PerfApi {
   onStall(cb: (e: PerfStallEvent) => void): () => void
   /** Mở thư mục nhật ký trong Explorer. */
   openLogDir(): Promise<string>
+  /** Tải CPU / RAM mỗi giây (MTMix và toàn máy) cho thanh trạng thái. */
+  onStats(cb: (l: PerfLoad) => void): () => void
 }
 
 export interface PerfStallEvent {
