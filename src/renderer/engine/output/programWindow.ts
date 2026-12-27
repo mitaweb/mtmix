@@ -1,10 +1,10 @@
 import type { DisplayInfo } from '@shared/types'
 import { api } from '../../bridge'
-import { onProgramFrame, programCanvas } from '../engine'
+import { isProgramStill, onProgramFrame, programCanvas } from '../engine'
 import { ProgramOutputWindow } from './ProgramOutputWindow'
 
 /** Một cửa sổ Program output duy nhất cho cả app (nút Output và phím tắt dùng chung). */
-export const programOutput = new ProgramOutputWindow(programCanvas, () => api.listDisplays(), onProgramFrame)
+export const programOutput = new ProgramOutputWindow(programCanvas, () => api.listDisplays(), onProgramFrame, 30, isProgramStill)
 
 let lastDisplayId: number | null = null
 let currentDisplayId: number | null = null

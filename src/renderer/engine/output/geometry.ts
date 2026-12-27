@@ -82,8 +82,3 @@ export const OUTPUT_DOCUMENT_CSS =
  * phải nén 60 khung/giây nên rớt khung, giật. 30 = đúng nhịp nguồn và nhịp ghi / stream.
  */
 export const OUTPUT_MIRROR_FPS = 30
-
-/** Có chép khung này sang Output không (now, lastCopy: ms). Dung sai 2 ms để nhịp 60 Hz chép đều mỗi khung thứ hai. */
-export function shouldMirror(now: number, lastCopy: number): boolean {
-  return now - lastCopy >= 1000 / OUTPUT_MIRROR_FPS - 2
-}

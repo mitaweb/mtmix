@@ -4,7 +4,9 @@
 import { OVERLAY_COUNT, type InputConfig } from '@shared/types'
 import type { ProductionAction, ProductionState } from '../store/production'
 import { FrameListeners } from './frameListeners'
+import { FramePacer } from './output/pacer'
 import { createSource, type ExtraSourceDeps, type InputSource } from './sources'
+import { STILL_REFRESH_MS, StillDetector } from './stillness'
 import {
   computeTransitionFrame,
   progressFromTime,
@@ -22,7 +24,6 @@ export const TARGET_FPS = 30
  * Ghi/stream/output vẫn lấy mẫu 30 fps qua captureStream(30).
  */
 export const RENDER_FPS_CAP = 60
-const PREVIEW_INTERVAL_MS = 1000 / TARGET_FPS
 /** rAF im lâu hơn mức này (cửa sổ thu nhỏ / bị che) thì nhịp Worker vẽ thay. */
 const RAF_STALL_MS = 50
 const TICKER_MS = 10
@@ -34,10 +35,18 @@ export interface CompositorDeps {
   getState: () => ProductionState
   dispatch: (a: ProductionAction) => void
   onFps?: (fps: number) => void
+  /** Đang ghi / stream: Program phải được vẽ đủ nhịp kể cả khi hình đứng yên. */
+  isCapturing?: () => boolean
 }
 
 export class Compositor {
-  private sources = new Map<string, { config: InputConfig; source: InputSource }>()
+  private sources = new Map<string, { config: InputConfig; source: InputSource; serial: number }>()
+  private nextSerial = 1
+  private readonly programStillness = new StillDetector()
+  private readonly previewStillness = new StillDetector()
+  private readonly previewPacer = new FramePacer(TARGET_FPS)
+  /** Hình Program không đổi từ một lúc: cửa sổ Output khỏi chép lại. */
+  programStill = false
   private thumbs = new Map<string, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>()
   private overlayAlpha: number[] = Array.from({ length: OVERLAY_COUNT }, () => 0)
   private programCtx: CanvasRenderingContext2D
@@ -48,6 +57,7 @@ export class Compositor {
   private lastTick = 0
   private lastThumbs = 0
   private lastPreview = 0
+  private lastProgram = 0
   private lastRafAt = 0
   private uiVisible = true
   private ticker: Worker | null = null
@@ -84,13 +94,13 @@ export class Compositor {
     for (const config of inputs) {
       const entry = this.sources.get(config.id)
       if (!entry) {
-        this.sources.set(config.id, { config, source: createSource(config, this.sourceDeps) })
+        this.sources.set(config.id, { config, source: createSource(config, this.sourceDeps), serial: this.nextSerial++ })
       } else if (entry.config !== config) {
         if (entry.source.update(config)) {
           entry.config = config
         } else {
           entry.source.dispose()
-          this.sources.set(config.id, { config, source: createSource(config, this.sourceDeps) })
+          this.sources.set(config.id, { config, source: createSource(config, this.sourceDeps), serial: this.nextSerial++ })
         }
       }
     }
@@ -124,6 +134,7 @@ export class Compositor {
   setUiVisible(visible: boolean): void {
     if (visible && !this.uiVisible) {
       this.lastPreview = 0
+      this.previewPacer.reset()
       this.lastThumbs = 0
     }
     this.uiVisible = visible
@@ -216,13 +227,21 @@ export class Compositor {
       this.overlayAlpha[c] = stepOverlayAlpha(this.overlayAlpha[c], state.overlays[c].on ? 1 : 0, dt, OVERLAY_FADE_MS)
     }
 
-    this.renderProgram(state)
+    // Hình đứng yên thì khỏi vẽ lại (chỉ làm tươi mỗi giây). Đang ghi / stream vẫn vẽ đủ: captureStream chỉ ra khung khi canvas được vẽ.
+    this.programStill = this.programStillness.update(this.programKey(state), now)
+    if (!this.programStill || this.deps.isCapturing?.() || now - this.lastProgram >= STILL_REFRESH_MS) {
+      this.lastProgram = now
+      this.renderProgram(state)
+    }
     this.programFrameListeners.emit()
     // Preview và thumbnail chỉ phục vụ giao diện: cửa sổ thu nhỏ / bị che thì bỏ qua (Program vẫn chạy cho ghi / stream).
     const uiVisible = this.uiVisible
-    if (uiVisible && now - this.lastPreview >= PREVIEW_INTERVAL_MS - 2) {
-      this.lastPreview = now
-      this.renderPreview(state)
+    if (uiVisible && this.previewPacer.due(now)) {
+      const still = this.previewStillness.update(this.layerKey(state.previewId), now)
+      if (!still || now - this.lastPreview >= STILL_REFRESH_MS) {
+        this.lastPreview = now
+        this.renderPreview(state)
+      }
     }
 
     if (uiVisible && now - this.lastThumbs >= THUMB_INTERVAL_MS) {
@@ -237,6 +256,26 @@ export class Compositor {
       this.fpsFrames = 0
       this.fpsSince = now
     }
+  }
+
+  /** Chữ ký nội dung một input; null = luôn chuyển động / không biết. */
+  private layerKey(id: string | null): string | null {
+    const e = id ? this.sources.get(id) : undefined
+    if (!e) return '-'
+    const rev = e.source.revision?.() ?? null
+    return rev === null ? null : `${e.serial}:${e.source.status}:${rev}`
+  }
+
+  private programKey(state: ProductionState): string | null {
+    if (state.transition) return null
+    let key = this.layerKey(state.programId)
+    for (let c = 0; c < OVERLAY_COUNT && key !== null; c++) {
+      const alpha = this.overlayAlpha[c]
+      if (alpha <= 0) continue
+      const k = this.layerKey(state.overlays[c].inputId)
+      key = k === null ? null : `${key}|${c}:${alpha}:${k}`
+    }
+    return key
   }
 
   private renderProgram(state: ProductionState): void {

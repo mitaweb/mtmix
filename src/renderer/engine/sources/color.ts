@@ -3,6 +3,7 @@ import type { InputSource, Rect } from './types'
 
 export class ColorSource implements InputSource {
   readonly status = 'ready' as const
+  private rev = 0
   private color: string
 
   constructor(
@@ -20,8 +21,13 @@ export class ColorSource implements InputSource {
     ctx.restore()
   }
 
+  revision(): number {
+    return this.rev
+  }
+
   update(config: InputConfig): boolean {
     if (config.kind !== 'color') return false
+    this.rev++
     this.color = config.color
     return true
   }

@@ -36,6 +36,10 @@ export class ImageSource implements InputSource {
     ctx.restore()
   }
 
+  revision(): number {
+    return 0 // đổi tệp thì tạo source mới; đang tải / lỗi đã nằm trong status
+  }
+
   update(config: InputConfig): boolean {
     return config.kind === 'image' && config.path === this.path
   }

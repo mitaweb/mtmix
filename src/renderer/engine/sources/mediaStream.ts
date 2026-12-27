@@ -1,4 +1,5 @@
 import type { InputConfig } from '@shared/types'
+import { videoRevision } from '../stillness'
 import { drawMessage, fitContain } from './draw'
 import type { InputSource, Rect, SourceStatus } from './types'
 
@@ -69,6 +70,10 @@ abstract class StreamSource implements InputSource {
     ctx.globalAlpha *= alpha
     ctx.drawImage(v, r.x, r.y, r.w, r.h)
     ctx.restore()
+  }
+
+  revision(): string | null {
+    return videoRevision(this.video)
   }
 
   dispose(): void {

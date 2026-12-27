@@ -23,12 +23,21 @@ export function onProgramFrame(cb: () => void): () => void {
   return compositor ? compositor.onProgramFrame(cb) : () => {}
 }
 
+/** Hình Program đang đứng yên (slide, ảnh, video dừng)? */
+export function isProgramStill(): boolean {
+  return compositor?.programStill ?? false
+}
+
 export function startEngine(): () => void {
   if (compositor) return stopEngine
   const c = new Compositor(programCanvas, previewCanvas, {
     getState: () => useStore.getState().production,
     dispatch: (a) => useStore.getState().dispatch(a),
-    onFps: (fps) => useStore.getState().setFps(fps)
+    onFps: (fps) => useStore.getState().setFps(fps),
+    isCapturing: () => {
+      const { record, stream } = useStore.getState().outputs
+      return record.status !== 'idle' || stream.status !== 'idle'
+    }
   })
   compositor = c
   unsubscribe = useStore.subscribe((s, prev) => {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DisplayInfo } from '@shared/types'
 
 vi.mock('../../bridge', () => ({ api: {} }))
-vi.mock('../engine', () => ({ programCanvas: {}, onProgramFrame: () => () => {} }))
+vi.mock('../engine', () => ({ programCanvas: {}, isProgramStill: () => false, onProgramFrame: () => () => {} }))
 vi.mock('./ProgramOutputWindow', () => ({ ProgramOutputWindow: class {} }))
 
 const d = (id: number, primary: boolean): DisplayInfo => ({ id, label: String(id), primary, bounds: { x: 0, y: 0, width: 1, height: 1 } })

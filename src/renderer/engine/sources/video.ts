@@ -2,6 +2,7 @@ import type { InputConfig } from '@shared/types'
 import { toFileUrl } from '@shared/fileUrl'
 import type { ExtraSourceDeps } from './deps'
 import { drawMessage, fitContain } from './draw'
+import { videoRevision } from '../stillness'
 import { MediaTransport } from './mediaTransport'
 import type { InputSource, Rect, SeekableSource, SourceStatus, TimelineInfo } from './types'
 
@@ -99,6 +100,10 @@ export class VideoSource implements InputSource, SeekableSource {
     ctx.globalAlpha *= alpha
     ctx.drawImage(v, r.x, r.y, r.w, r.h)
     ctx.restore()
+  }
+
+  revision(): string | null {
+    return videoRevision(this.video)
   }
 
   update(config: InputConfig): boolean {

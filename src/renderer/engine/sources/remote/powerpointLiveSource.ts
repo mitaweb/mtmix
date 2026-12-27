@@ -4,6 +4,7 @@ import { isShowActive, type PptLiveState } from '@shared/pptLive'
 import { drawMessage, fitContain } from '../draw'
 import type { InputSource, Rect, SourceStatus } from '../types'
 import { pptFileKey } from './configKeys'
+import { FrameSurface, decodeJpeg } from './frameSurface'
 import { getPptLiveState, pptLiveStop, subscribePptFrames, subscribePptLive } from './pptLiveBus'
 
 /**
@@ -16,10 +17,12 @@ export class PowerPointLiveSource implements InputSource {
   readonly audioSource = null
   private config: PowerPointInput
   private state: PptLiveState | undefined
-  private bitmap: ImageBitmap | null = null
+  private readonly surface = new FrameSurface()
   private decoding = false
   private pending: Uint8Array | null = null
   private disposed = false
+  /** Tăng mỗi khi khung hình hoặc trạng thái (thông báo) đổi. */
+  private rev = 0
   private readonly unsubs: Array<() => void>
 
   constructor(
@@ -36,18 +39,18 @@ export class PowerPointLiveSource implements InputSource {
 
   get status(): SourceStatus {
     if (this.state?.state === 'error') return 'error'
-    return this.bitmap && isShowActive(this.state) ? 'ready' : 'loading'
+    return this.surface.canvas && isShowActive(this.state) ? 'ready' : 'loading'
   }
 
   private onState(s: PptLiveState | undefined): void {
     this.state = s
-    if (!isShowActive(s)) this.clearBitmap()
+    this.rev++
+    if (!isShowActive(s)) this.clearFrame()
   }
 
-  private clearBitmap(): void {
+  private clearFrame(): void {
     this.pending = null
-    this.bitmap?.close()
-    this.bitmap = null
+    this.surface.clear()
   }
 
   /** Chỉ giữ khung mới nhất: đang giải mã khung cũ thì khung đến sau thay thế khung chờ. */
@@ -63,11 +66,14 @@ export class PowerPointLiveSource implements InputSource {
   private async decode(jpeg: Uint8Array): Promise<void> {
     this.decoding = true
     try {
-      const bmp = await createImageBitmap(new Blob([jpeg as BlobPart], { type: 'image/jpeg' }))
-      if (this.disposed || !isShowActive(this.state)) bmp.close()
-      else {
-        this.bitmap?.close()
-        this.bitmap = bmp
+      const frame = await decodeJpeg(jpeg)
+      try {
+        if (!this.disposed && isShowActive(this.state)) {
+          this.surface.put(frame)
+          this.rev++
+        }
+      } finally {
+        frame.close()
       }
     } catch {
       // khung hỏng: bỏ qua, giữ khung trước
@@ -89,18 +95,22 @@ export class PowerPointLiveSource implements InputSource {
   }
 
   draw(ctx: CanvasRenderingContext2D, rect: Rect, alpha: number): void {
-    const bmp = this.bitmap
-    if (!bmp || !isShowActive(this.state)) {
+    const frame = this.surface.canvas
+    if (!frame || !isShowActive(this.state)) {
       const m = this.message()
       return drawMessage(ctx, rect, m.text, alpha, m.tone)
     }
-    const r = fitContain(bmp.width, bmp.height, rect)
+    const r = fitContain(frame.width, frame.height, rect)
     ctx.save()
     ctx.globalAlpha *= alpha
     ctx.fillStyle = '#000'
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h)
-    ctx.drawImage(bmp, r.x, r.y, r.w, r.h)
+    ctx.drawImage(frame, r.x, r.y, r.w, r.h)
     ctx.restore()
+  }
+
+  revision(): number {
+    return this.rev
   }
 
   update(config: InputConfig): boolean {
@@ -113,7 +123,7 @@ export class PowerPointLiveSource implements InputSource {
   dispose(): void {
     this.disposed = true
     this.unsubs.forEach((u) => u())
-    this.clearBitmap()
+    this.clearFrame()
     // Input bị xoá / đổi tệp / đổi chế độ: kết thúc trình chiếu và đóng PowerPoint của ta.
     pptLiveStop(this.id)
   }

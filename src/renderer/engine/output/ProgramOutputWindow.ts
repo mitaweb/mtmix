@@ -6,7 +6,11 @@ import {
   capBackingSize,
   mirrorDestRect,
   outputBackingSize,
-  type Rect, shouldMirror } from './geometry'
+  OUTPUT_MIRROR_FPS,
+  type Rect
+} from './geometry'
+import { FramePacer } from './pacer'
+import { STILL_REFRESH_MS } from '../stillness'
 import { FrameListeners } from '../frameListeners'
 
 export interface OutputDisplay {
@@ -37,7 +41,9 @@ export class ProgramOutputWindow {
     private readonly canvas: HTMLCanvasElement,
     private readonly getDisplays: () => Promise<OutputDisplay[]>,
     private readonly subscribeFrames: (cb: () => void) => () => void,
-    private readonly fps = 30
+    private readonly fps = 30,
+    /** Hình Program đang đứng yên: không gửi lại cùng một khung (màn hình 2 không dây khỏi phải nén). */
+    private readonly isStill: () => boolean = () => false
   ) {}
 
   get isOpen(): boolean {
@@ -112,11 +118,19 @@ export class ProgramOutputWindow {
     // Copy theo nhip compositor (sau moi frame Program), khong dung rAF cua child: vsync cua man hinh chieu
     // (vd 30 Hz) khong con keo cham cua so chinh. Frame thua bi compositor cua child bo.
     let lastCopy = -Infinity
+    const pacer = new FramePacer(OUTPUT_MIRROR_FPS)
     const copy = (): void => {
       if (this.child !== child || child.closed) return
       // Tối đa OUTPUT_MIRROR_FPS lần/giây (khi cửa sổ chính hiển thị, compositor chạy 60 Hz).
       const now = performance.now()
-      if (!dirty && !shouldMirror(now, lastCopy)) return
+      const due = pacer.due(now)
+      if (!dirty) {
+        if (!due) return
+        if (this.isStill() && now - lastCopy < STILL_REFRESH_MS) {
+          this.mirrorFrames.emit() // Output đã đúng hình: vẫn tính là đúng nhịp
+          return
+        }
+      }
       lastCopy = now
       if (dirty || src.width !== sw || src.height !== sh) {
         const size = capBackingSize(outputBackingSize(child.innerWidth, child.innerHeight, child.devicePixelRatio), src.width, src.height)

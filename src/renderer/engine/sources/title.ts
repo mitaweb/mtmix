@@ -7,6 +7,7 @@ type TitleConfig = Extract<InputConfig, { kind: 'title' }>
 /** Chữ / lower-third vẽ bằng canvas. Phần ngoài thanh chữ để trong suốt (dùng làm overlay). */
 export class TitleSource implements InputSource {
   readonly status = 'ready' as const
+  private rev = 0
   private c: TitleConfig
 
   constructor(
@@ -83,8 +84,13 @@ export class TitleSource implements InputSource {
     ctx.restore()
   }
 
+  revision(): number {
+    return this.rev
+  }
+
   update(config: InputConfig): boolean {
     if (config.kind !== 'title') return false
+    this.rev++
     this.c = config
     return true
   }

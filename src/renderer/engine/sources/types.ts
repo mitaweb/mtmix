@@ -24,6 +24,11 @@ export interface InputSource {
    * null/undefined = chưa có hoặc input không có tiếng. Giá trị có thể đổi theo thời gian (camera mở async).
    */
   readonly audioSource?: AudioSource | null
+  /**
+   * Chữ ký nội dung hiện tại: giữ nguyên khi hình không đổi, để compositor bỏ vẽ thừa. Không khai báo hoặc trả null =
+   * coi như luôn chuyển động (an toàn).
+   */
+  revision?(): string | number | null
   /** Gọi khi nguồn đã được mixer nhận: bỏ tắt tiếng phần tử để âm thanh đi qua mixer (không ra loa trực tiếp). */
   onAudioRouted?(): void
 }
